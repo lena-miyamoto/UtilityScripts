@@ -3,12 +3,13 @@
 Claude Code pipes status JSON on stdin and reads the rendered bar from stdout.
 Layout, left to right:
 
-    <model> [<agent>] ⚡<effort> 🧠  [<ctx bar>] <used%>  <in>/<size>  ♻️ <cache>  ⑂ <worktree>  ⎇ <branch>  [<vim mode>]  ⏰ <rate%>  💳 <monthly cost>
+    <model> [<agent>] ⚡<effort> 🧠  [<ctx bar>] <used%>  <in>/<size>  ♻️ <cache>  ⑂ <worktree>  ⎇ <branch>  [<vim mode>]  ⏰ <rate%>  💳 <cost>
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -29,6 +30,16 @@ from shared import (
     round_half_up,
     s,
 )
+
+
+def total_budget():
+    """Parse ``CLAUDE_CODE_TOTAL_BUDGET`` (US dollars); ``None`` when unset or
+    non-numeric."""
+    try:
+        value = float(os.environ.get("CLAUDE_CODE_TOTAL_BUDGET", ""))
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def render(data):
@@ -115,15 +126,14 @@ def render(data):
         ceiling = (ctx_size * r["in"] + 50000 * r["out"]) / 1e6
         return f" ⇧${ceiling:.2f}"
 
-    _mb = os.environ.get("CLAUDE_MONTHLY_BUDGET")
-    monthly_budget = float(_mb) if _mb else 200.0
+    budget = total_budget()
     session_id = s(get(data, "session_id"))
     session_cost_num = (
         get_session_cost(session_id)
         if is_deepseek and session_id
         else (session_cost or 0)
     )
-    scanned_cost = get_cost(False) if is_deepseek else get_cost(True)
+    scanned_cost = get_cost()
     display_cost = (
         scanned_cost + session_cost_num
         if scanned_cost < session_cost_num
@@ -131,32 +141,26 @@ def render(data):
     )
 
     session_str = f"${session_cost_num:.2f}"
-    if is_deepseek:
-        monthly_part = f"  💳 {session_str} | ${display_cost:.2f}{deepseek_ceiling()}"
-    elif monthly_budget > 0:
-        left_pct = max(
-            0, round_half_up(((monthly_budget - display_cost) / monthly_budget) * 100)
-        )
+    cost_part = f"  💳 {session_str} | ${display_cost:.2f}"
+    if budget is not None:
+        left_pct = max(0, round_half_up(((budget - display_cost) / budget) * 100))
         # Colors show budget *remaining*: ≤10% red (≥90% spent), ≤25% orange,
         # ≤50% yellow.
         if left_pct <= 10:
-            m_clr = RED
+            b_clr = RED
         elif left_pct <= 25:
-            m_clr = ORANGE
+            b_clr = ORANGE
         elif left_pct <= 50:
-            m_clr = YELLOW
+            b_clr = YELLOW
         else:
-            m_clr = GREEN
-        monthly_part = (
-            f"  💳 {session_str} | ${display_cost:.2f} / ${_num_str(monthly_budget)}"
-            f" · {m_clr}{left_pct}%{RST}"
-        )
-    else:
-        monthly_part = f"  💳 {session_str} | ${display_cost:.2f}"
+            b_clr = GREEN
+        cost_part += f" / ${_num_str(budget)} · {b_clr}{left_pct}%{RST}"
+    if is_deepseek:
+        cost_part += deepseek_ceiling()
 
     return (
         f"{model_part}  {ctx_part}{wt_part}{branch_part}{vim_part}"
-        f"{rate_part}{monthly_part}"
+        f"{rate_part}{cost_part}"
     )
 
 

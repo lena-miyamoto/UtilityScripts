@@ -30,7 +30,7 @@ if [ -z "$AUTH_TOKEN" ]; then
   echo "[UBUNTU SETUP] Set ANTHROPIC_AUTH_TOKEN manually in ~/.claude/settings.json (template leaves a placeholder)."
 fi
 if [ -z "$TOTAL_BUDGET" ]; then
-  echo "[UBUNTU SETUP] Set CLAUDE_CODE_TOTAL_BUDGET manually in ~/.claude/settings.json (template leaves a placeholder)."
+  echo "[UBUNTU SETUP] Set CLAUDE_CODE_TOTAL_BUDGET (US dollars) manually in ~/.claude/settings.json (template leaves a placeholder)."
 fi
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/permissions.json" ~/.claude/permissions.json
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/CLAUDE.md" ~/.claude/CLAUDE.md

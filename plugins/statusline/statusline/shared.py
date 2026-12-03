@@ -6,20 +6,21 @@ rates), token/formatting helpers, and the context-bar renderer. Stdlib only.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
-import tempfile
 import time
 from datetime import datetime, timezone
 
 CONFIG_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
     os.path.expanduser("~"), ".claude"
 )
-TMPDIR = tempfile.gettempdir()
-MONTHLY_CACHE = os.path.join(TMPDIR, "monthly-cost.json")
-ALL_TIME_CACHE = os.path.join(TMPDIR, "all-time-cost.json")
+TOTAL_COST_CACHE = os.path.join(CONFIG_DIR, "all-time-cost.json")
+CACHE_LOCK = TOTAL_COST_CACHE + ".lock"
 COST_TTL_MS = 120_000
+LOCK_TIMEOUT_S = 1.0
+LOCK_STALE_S = 60.0
 
 RED = "\x1b[91m"
 ORANGE = "\x1b[38;5;208m"
@@ -172,8 +173,8 @@ def _parse_ts_ms(ts):
     return int(dt.timestamp() * 1000)
 
 
-def line_cost(line, year_month, seen):
-    """Cost of one JSONL line; ``year_month == ""`` skips the month filter."""
+def line_cost(line, seen):
+    """Cost of one JSONL line."""
     if not line.strip():
         return 0.0
     try:
@@ -181,8 +182,6 @@ def line_cost(line, year_month, seen):
     except (json.JSONDecodeError, TypeError):
         return 0.0
     ts = obj.get("timestamp") or ""
-    if year_month and not ts.startswith(year_month):
-        return 0.0
     ts_ms = _parse_ts_ms(ts)
     usage = (obj.get("message") or {}).get("usage") or obj.get("usage")
     if not usage:
@@ -204,7 +203,7 @@ def line_cost(line, year_month, seen):
     ) * 1e-6
 
 
-def walk_jsonl(directory, month_start, year_month, seen):
+def walk_jsonl(directory, seen):
     cost = 0.0
     try:
         entries = list(os.scandir(directory))
@@ -213,16 +212,14 @@ def walk_jsonl(directory, month_start, year_month, seen):
     for entry in entries:
         full = entry.path
         if entry.is_dir(follow_symlinks=False):
-            cost += walk_jsonl(full, month_start, year_month, seen)
+            cost += walk_jsonl(full, seen)
             continue
         if not entry.name.endswith(".jsonl"):
             continue
         try:
-            if entry.stat().st_mtime * 1000 < month_start:
-                continue
             with open(full, "r", encoding="utf-8", errors="replace") as f:
                 for line in f:
-                    cost += line_cost(line, year_month, seen)
+                    cost += line_cost(line, seen)
         except OSError:
             pass
     return cost
@@ -254,44 +251,125 @@ def get_session_cost(session_id):
     try:
         with open(file, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
-                cost += line_cost(line, "", seen)
+                cost += line_cost(line, seen)
     except OSError:
         pass
     return cost
 
 
-def get_cost(monthly):
-    """Scan ``<CONFIG_DIR>/projects/**/*.jsonl``, cached 2 min."""
-    cache_file = MONTHLY_CACHE if monthly else ALL_TIME_CACHE
-    now = datetime.now()
-    year_month = f"{now.year}-{now.month:02d}"
+_LOCK_TOKEN = f"{os.getpid()}-{time.time_ns()}"
+
+
+def _scan_cost():
+    return walk_jsonl(os.path.join(CONFIG_DIR, "projects"), set())
+
+
+def _cached_cost():
+    """Return the cached total if it is fresh, else ``None``."""
     try:
-        st = os.stat(cache_file)
+        st = os.stat(TOTAL_COST_CACHE)
         if time.time() * 1000 - st.st_mtime * 1000 < COST_TTL_MS:
-            with open(cache_file, "r", encoding="utf-8") as f:
+            with open(TOTAL_COST_CACHE, encoding="utf-8") as f:
                 cached = json.load(f)
-            if isinstance(cached.get("cost"), (int, float)):
-                if not monthly or cached.get("month") == year_month:
-                    return cached["cost"]
+            if isinstance(cached, dict) and isinstance(
+                cached.get("cost"), (int, float)
+            ):
+                return cached["cost"]
     except (OSError, ValueError):
         pass  # cache missing/corrupt — recompute
+    return None
 
-    month_start = (
-        int(datetime(now.year, now.month, 1).timestamp() * 1000) if monthly else 0
-    )
-    cost = walk_jsonl(
-        os.path.join(CONFIG_DIR, "projects"),
-        month_start,
-        year_month if monthly else "",
-        set(),
-    )
 
+def _acquire_lock():
+    """Take the exclusive cache writer lock; ``False`` on timeout."""
     try:
-        os.makedirs(TMPDIR, exist_ok=True)
-        tmp = cache_file + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"cost": cost, "month": year_month}, f)
-        os.replace(tmp, cache_file)
+        os.makedirs(CONFIG_DIR, exist_ok=True)
     except OSError:
-        pass  # best-effort
-    return cost
+        return False
+    deadline = time.monotonic() + LOCK_TIMEOUT_S
+    while True:
+        try:
+            fd = os.open(CACHE_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            try:
+                os.write(fd, _LOCK_TOKEN.encode())
+            finally:
+                os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - os.stat(CACHE_LOCK).st_mtime > LOCK_STALE_S:
+                    # Rename-based stale-lock reclaim. Two contenders can both
+                    # see the stale mtime and both rename (the second moving the
+                    # first's fresh lock aside), so both may scan and write. The
+                    # cache write itself stays atomic: per-pid tmp + os.replace.
+                    stale = f"{CACHE_LOCK}.{_LOCK_TOKEN}.reclaimed"
+                    os.rename(CACHE_LOCK, stale)
+                    with contextlib.suppress(OSError):
+                        os.unlink(stale)
+                    continue
+            except OSError:
+                pass  # lock vanished or was reclaimed — retry
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+        except OSError:
+            return False
+
+
+def _release_lock():
+    """Remove the lock file only if this process still owns it and no other
+    process reclaimed or replaced it in the meantime."""
+    try:
+        fd = os.open(CACHE_LOCK, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        with os.fdopen(fd, encoding="utf-8") as f:
+            if f.read() != _LOCK_TOKEN:
+                return
+            ino = os.fstat(f.fileno()).st_ino
+        if os.stat(CACHE_LOCK).st_ino != ino:
+            return
+        os.unlink(CACHE_LOCK)
+    except OSError:
+        pass
+
+
+def _write_cache(cost):
+    tmp = f"{TOTAL_COST_CACHE}.{os.getpid()}.tmp"
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"cost": cost}, f)
+        os.replace(tmp, TOTAL_COST_CACHE)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)  # best-effort
+
+
+def get_cost():
+    """Total spend across ``<CONFIG_DIR>/projects/**/*.jsonl``, cached 2 min.
+
+    Cache hits never lock. A miss takes ``CACHE_LOCK`` so concurrent Claude Code
+    sessions serialize the scan+write; after acquiring, the cache is re-checked
+    in case a sibling just refreshed it. Waiting is bounded by
+    ``LOCK_TIMEOUT_S``. If the lock cannot be taken — including when a crashed
+    writer left a lock younger than ``LOCK_STALE_S`` — the scan still runs
+    read-only and the result is returned without caching, so a crashed holder
+    costs one stalled lock wait plus a full scan per invocation until the stale
+    lock is reclaimed.
+    """
+    cached = _cached_cost()
+    if cached is not None:
+        return cached
+    if _acquire_lock():
+        try:
+            cached = _cached_cost()
+            if cached is not None:
+                return cached
+            cost = _scan_cost()
+            _write_cache(cost)
+            return cost
+        finally:
+            _release_lock()
+    return _scan_cost()

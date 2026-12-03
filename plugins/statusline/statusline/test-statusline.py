@@ -6,10 +6,13 @@ Cost functions are monkeypatched in ``render`` tests so no filesystem scan runs.
 
 import importlib.util
 import json
+import os
 import pathlib
+import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
 import shared
 import statusline
 
@@ -37,11 +40,15 @@ PEAK_MS = int(datetime(2026, 9, 15, 2, 0, tzinfo=timezone.utc).timestamp() * 100
 # ---------------------------------------------------------------------------
 
 
-def render(data, session_cost=0.0, total_cost=1.23, monkeypatch=None):
+def render(data, session_cost=0.0, total_cost=1.23, budget=None, monkeypatch=None):
     """Render ``data`` with cost functions stubbed to fixed values."""
     if monkeypatch is not None:
+        if budget is None:
+            monkeypatch.delenv("CLAUDE_CODE_TOTAL_BUDGET", raising=False)
+        else:
+            monkeypatch.setenv("CLAUDE_CODE_TOTAL_BUDGET", str(budget))
         monkeypatch.setattr(statusline, "get_session_cost", lambda sid: session_cost)
-        monkeypatch.setattr(statusline, "get_cost", lambda monthly: total_cost)
+        monkeypatch.setattr(statusline, "get_cost", lambda: total_cost)
     return statusline.render(data)
 
 
@@ -169,7 +176,7 @@ def _line(model="claude-sonnet-4", usage=None, rid="abc", ts="2026-09-18T00:00:0
 def test_line_cost_arithmetic():
     line = _line(usage={"input_tokens": 1000, "output_tokens": 100})
     # (1000*3 + 100*15) / 1e6 = 0.0045
-    assert abs(shared.line_cost(line, "2026-09", set()) - 0.0045) < 1e-12
+    assert abs(shared.line_cost(line, set()) - 0.0045) < 1e-12
 
 
 def test_line_cost_cache_tokens():
@@ -181,27 +188,137 @@ def test_line_cost_cache_tokens():
         }
     )
     # (1000*3.75 + 2000*0.3) / 1e6 = 0.00435
-    assert abs(shared.line_cost(line, "2026-09", set()) - 0.00435) < 1e-12
+    assert abs(shared.line_cost(line, set()) - 0.00435) < 1e-12
 
 
-def test_line_cost_month_filter():
-    line = _line(usage={"input_tokens": 1000}, ts="2026-08-31T23:00:00Z")
-    assert shared.line_cost(line, "2026-09", set()) == 0.0
-    assert shared.line_cost(line, "2026-08", set()) > 0.0
-    # empty month skips the filter
-    assert shared.line_cost(line, "", set()) > 0.0
+def test_line_cost_counts_all_months():
+    line = _line(usage={"input_tokens": 1000}, ts="2020-01-01T00:00:00Z")
+    assert shared.line_cost(line, set()) > 0.0
 
 
 def test_line_cost_request_id_dedup():
     line = _line(usage={"input_tokens": 1000})
     seen = set()
-    assert shared.line_cost(line, "2026-09", seen) > 0.0
-    assert shared.line_cost(line, "2026-09", seen) == 0.0
+    assert shared.line_cost(line, seen) > 0.0
+    assert shared.line_cost(line, seen) == 0.0
 
 
 def test_line_cost_malformed():
-    assert shared.line_cost("not json", "2026-09", set()) == 0.0
-    assert shared.line_cost("", "2026-09", set()) == 0.0
+    assert shared.line_cost("not json", set()) == 0.0
+    assert shared.line_cost("", set()) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# get_cost — CONFIG_DIR cache + writer lock
+# ---------------------------------------------------------------------------
+
+
+def _patch_cache(monkeypatch, tmp_path):
+    config = tmp_path / "config"
+    config.mkdir()
+    cache = config / "all-time-cost.json"
+    monkeypatch.setattr(shared, "CONFIG_DIR", str(config))
+    monkeypatch.setattr(shared, "TOTAL_COST_CACHE", str(cache))
+    monkeypatch.setattr(shared, "CACHE_LOCK", str(cache) + ".lock")
+    monkeypatch.setattr(shared, "LOCK_TIMEOUT_S", 0.2)
+    return config, cache
+
+
+def test_get_cost_writes_cache_in_config_dir(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+    assert shared.get_cost() == 0.0
+    assert cache.read_text(encoding="utf-8") == json.dumps({"cost": 0.0})
+    assert not pathlib.Path(f"{cache}.lock").exists()  # lock released
+
+
+def test_get_cost_uses_fresh_cache(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+    cache.write_text(json.dumps({"cost": 5.5}), encoding="utf-8")
+    monkeypatch.setattr(
+        shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned on fresh cache")
+    )
+    monkeypatch.setattr(
+        shared, "_acquire_lock", lambda: pytest.fail("locked on cache hit")
+    )
+    assert shared.get_cost() == 5.5
+
+
+def test_get_cost_skips_write_when_locked(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+    lock = pathlib.Path(f"{cache}.lock")
+    lock.write_text("another-process", encoding="utf-8")
+    assert shared.get_cost() == 0.0  # still answers without the lock
+    assert not cache.exists()  # but never writes alongside the lock holder
+    assert lock.exists()  # and never breaks another owner's lock
+
+
+def test_get_cost_reclaims_stale_lock(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+    lock = pathlib.Path(f"{cache}.lock")
+    lock.write_text("dead-process", encoding="utf-8")
+    old = time.time() - shared.LOCK_STALE_S - 1
+    os.utime(lock, (old, old))
+    assert shared.get_cost() == 0.0
+    assert cache.exists()
+    assert not lock.exists()
+
+
+def _write_jsonl_fixture(config):
+    """Write one 2020-dated line worth exactly $0.0045 (Sonnet 4 rates)."""
+    project = config / "projects" / "p"
+    project.mkdir(parents=True)
+    line = json.dumps(
+        {
+            "timestamp": "2020-01-01T00:00:00Z",
+            "requestId": "r1",
+            "message": {
+                "model": "claude-sonnet-4",
+                "usage": {"input_tokens": 1000, "output_tokens": 100},
+            },
+        }
+    )
+    (project / "h.jsonl").write_text(line + "\n", encoding="utf-8")
+
+
+def test_get_cost_scans_jsonl_and_writes_cache(monkeypatch, tmp_path):
+    config, cache = _patch_cache(monkeypatch, tmp_path)
+    _write_jsonl_fixture(config)
+    assert shared.get_cost() == pytest.approx(0.0045)
+    assert json.loads(cache.read_text(encoding="utf-8")) == {
+        "cost": pytest.approx(0.0045)
+    }
+
+
+def test_get_cost_recomputes_expired_cache(monkeypatch, tmp_path):
+    config, cache = _patch_cache(monkeypatch, tmp_path)
+    _write_jsonl_fixture(config)
+    cache.write_text(json.dumps({"cost": 5.5}), encoding="utf-8")
+    old = time.time() - shared.COST_TTL_MS / 1000 - 1
+    os.utime(cache, (old, old))
+    assert shared.get_cost() == pytest.approx(0.0045)
+
+
+def test_release_lock_keeps_foreign_lock(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+    lock = pathlib.Path(f"{cache}.lock")
+    assert shared._acquire_lock() is True
+    lock.write_text("foreign-process", encoding="utf-8")
+    shared._release_lock()
+    assert lock.exists()
+
+
+def test_get_cost_rechecks_cache_after_lock(monkeypatch, tmp_path):
+    _, cache = _patch_cache(monkeypatch, tmp_path)
+
+    def acquire_with_fresh_cache():
+        cache.write_text(json.dumps({"cost": 9.9}), encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(shared, "_acquire_lock", acquire_with_fresh_cache)
+    monkeypatch.setattr(
+        shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned after lock")
+    )
+    assert shared.get_cost() == 9.9
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +348,8 @@ def test_render_model_and_context(monkeypatch):
     assert "42%" in out
     assert "80k/200k" in out
     assert "♻️ 5k" in out
-    assert "💳 $0.05 | $1.23 / $200" in out
+    assert "💳 $0.05 | $1.23" in out
+    assert "/ $" not in out
 
 
 def test_render_empty_context(monkeypatch):
@@ -308,11 +426,51 @@ def test_render_deepseek_ceiling(monkeypatch):
 
 
 def test_render_budget_left_pct(monkeypatch):
-    monkeypatch.setenv("CLAUDE_MONTHLY_BUDGET", "100")
-    out = render(_data(), total_cost=40.0, monkeypatch=monkeypatch)
+    out = render(_data(), total_cost=40.0, budget="100", monkeypatch=monkeypatch)
     # (100 - 40) / 100 = 60% left
     assert "$40.00 / $100" in out
     assert "60%" in out
+
+
+def test_render_budget_float(monkeypatch):
+    out = render(_data(), total_cost=40.0, budget="100.5", monkeypatch=monkeypatch)
+    assert "$40.00 / $100.5" in out
+
+
+def test_render_budget_unset_hidden(monkeypatch):
+    out = render(_data(), total_cost=40.0, monkeypatch=monkeypatch)
+    assert "💳 $0.05 | $40.00" in out
+    assert "/ $" not in out
+
+
+def test_render_budget_non_numeric_hidden(monkeypatch):
+    out = render(_data(), total_cost=40.0, budget="abc", monkeypatch=monkeypatch)
+    assert "💳 $0.05 | $40.00" in out
+    assert "/ $" not in out
+
+
+def test_render_budget_non_positive_hidden(monkeypatch):
+    for raw in ("0", "-5"):
+        out = render(_data(), total_cost=40.0, budget=raw, monkeypatch=monkeypatch)
+        assert "💳 $0.05 | $40.00" in out
+        assert "/ $" not in out
+
+
+def test_render_deepseek_with_budget(monkeypatch):
+    monkeypatch.setattr(
+        statusline,
+        "model_rates",
+        lambda model, ts_ms=None: {"in": 0.66, "out": 1.98, "cw": 0.66, "cr": 0.022},
+    )
+    out = render(
+        _data(model={"display_name": "deepseek-v4-pro", "id": "deepseek-v4-pro"}),
+        session_cost=0.5,
+        total_cost=1.23,
+        budget="100",
+        monkeypatch=monkeypatch,
+    )
+    assert "$1.23 / $100" in out
+    assert "⇧$0.23" in out
 
 
 def test_render_missing_model(monkeypatch):
