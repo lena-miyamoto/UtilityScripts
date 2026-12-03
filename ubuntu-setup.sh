@@ -882,8 +882,8 @@ function installPython() {
     installRust
     cargo install --locked uv
 
-    echo "[UBUNTU SETUP] Installing Python 3.12 via uv..."
-    uv python install --default 3.12
+    echo "[UBUNTU SETUP] Installing Python 3.13 via uv..."
+    uv python install --default 3.13
     uv tool install ruff
     uv tool install ty
   else
