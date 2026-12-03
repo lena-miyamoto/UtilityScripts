@@ -19,9 +19,10 @@ Four uv projects, each with its own `.venv` and test command:
 - Root — `.claude/scripts/` (`entrypoints.py`, `utils.py`), `test_cli.py`. Entry point
   `uv run test` → `pytest .claude/scripts`.
 - `plugins/dev-utils/skills/csv-tool/scripts/` — `csv-util.py`, `test_csvtool.py`.
-- `plugins/statusline/statusline/` — `statusline.py`, `subagent-statusline.py`,
-  `shared.py`, `install-statusline.py`; `test-statusline.py`,
-  `test-subagent-statusline.py`.
+- `plugins/statusline/statusline/` — `statusline.py`, `shared.py`,
+  `install-statusline.py`; `test-statusline.py`. Subagent rows are the plugin's
+  TypeScript `hooks/register.ts` (`AgentRow` hook), not part of this Python
+  project.
 - `plugins/tool-permissions/hooks/tool-permissions/` — `main.py`, `test_main.py`.
 
 ## When to Use
@@ -54,7 +55,7 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 - Root tests import `entrypoints` and `utils` directly (the editable install exposes
   `.claude/scripts`). Plugins import their own module: `import main`, `import statusline`.
 - Hyphenated scripts are not importable by name. Load them with
-  `importlib.util.spec_from_file_location` (see `_load_installer` in `test-statusline.py`).
+  `importlib.util.spec_from_file_location` when a test must import one.
 - tool-permissions tests build synthetic policy sources with the local `src()`/`ev()`
   helpers, or exercise the real `load_permissions()` against the repo's shipped template
   (`agent-templates/claude-global/permissions.json`) via a temp `CLAUDE_CONFIG_DIR` — never
