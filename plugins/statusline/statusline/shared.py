@@ -1,4 +1,4 @@
-"""Shared helpers for the statusline scripts.
+"""Shared helpers for the statusline script.
 
 Cost computation, per-model pricing (Anthropic + DeepSeek with peak/off-peak
 rates), token/formatting helpers, and the context-bar renderer. Stdlib only.
@@ -295,23 +295,3 @@ def get_cost(monthly):
     except OSError:
         pass  # best-effort
     return cost
-
-
-def load_subagent():
-    """Import ``subagent-statusline.py`` (hyphenated filename, not importable
-    by name) and return it as a module."""
-    import importlib.util
-    import pathlib
-
-    spec = importlib.util.spec_from_file_location(
-        "subagent_statusline",
-        pathlib.Path(__file__).with_name("subagent-statusline.py"),
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def subagent_main():
-    """Console-script entry for ``subagent-statusline``."""
-    return load_subagent().main()

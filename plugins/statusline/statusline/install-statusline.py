@@ -1,22 +1,25 @@
-"""Install the statusline scripts into the global ``settings.json``.
+"""Install the statusline script into the global ``settings.json``.
 
 Deterministic, stdlib-only, idempotent. Run directly:
 
     python3 <this file>
 
-Provisions the ``uv`` virtualenv (``uv sync``), then merges ``statusLine`` and
-``subagentStatusLine`` into the global settings file (under ``$CLAUDE_CONFIG_DIR``,
-defaulting to ``~/.claude``), preserving every other key.
+Provisions the ``uv`` virtualenv (``uv sync``), then merges ``statusLine``
+into the global settings file (under ``$CLAUDE_CONFIG_DIR``, defaulting to
+``~/.claude``), preserving every other key. It also removes a
+``subagentStatusLine`` key written by an earlier version of this installer
+(whose command referenced the removed ``subagent-statusline`` console script),
+leaving any other ``subagentStatusLine`` value untouched.
 
-``subagentStatusLine`` only works on Claude Code 2.1.322 or older; 2.1.323
-removed it. The installer warns when the running ``claude`` is newer.
+Subagent rows are customized by the plugin's ``AgentRow`` hooks module
+(``hooks/register.ts``), not by a statusline command; this installer wires only
+the main ``statusLine`` bar.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -25,41 +28,10 @@ HOME = Path(os.path.expanduser("~"))
 SETTINGS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude") / "settings.json"
 
 STATUSLINE_CMD = "uv run --no-sync --project {dir} statusline"
-SUBAGENT_CMD = "uv run --no-sync --project {dir} subagent-statusline"
-
-LAST_SUBAGENT_VERSION = (2, 1, 322)
-
-
-def _version_tuple(text):
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
-    return tuple(int(part) for part in match.groups()) if match else None
-
-
-def warn_if_subagent_removed():
-    """Warn when Claude Code is too new to run subagent rows."""
-    try:
-        result = subprocess.run(
-            ["claude", "--version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return
-    version = _version_tuple(result.stdout)
-    if version and version > LAST_SUBAGENT_VERSION:
-        shown = ".".join(str(part) for part in version)
-        print(
-            f"warning: Claude Code {shown} ignores subagentStatusLine "
-            "(removed in 2.1.323). Pin 2.1.322 with `claude install 2.1.322` "
-            "and DISABLE_AUTOUPDATER=1; see README.md#pinning-claude-code",
-            file=sys.stderr,
-        )
 
 
 def main() -> int:
     project_dir = Path(__file__).resolve().parent
-    warn_if_subagent_removed()
 
     # Provision the venv so the wired --no-sync command works.
     try:
@@ -83,13 +55,21 @@ def main() -> int:
     else:
         settings = {}
 
+    # Remove the subagentStatusLine key an earlier version of this installer
+    # wrote: its command pointed at the removed `subagent-statusline` console
+    # script. Only drop the key this installer authored — a user's own
+    # subagentStatusLine value is left untouched.
+    subagent = settings.get("subagentStatusLine")
+    if (
+        isinstance(subagent, dict)
+        and isinstance(subagent.get("command"), str)
+        and "subagent-statusline" in subagent["command"]
+    ):
+        del settings["subagentStatusLine"]
+
     settings["statusLine"] = {
         "type": "command",
         "command": STATUSLINE_CMD.format(dir=project_dir),
-    }
-    settings["subagentStatusLine"] = {
-        "type": "command",
-        "command": SUBAGENT_CMD.format(dir=project_dir),
     }
 
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)

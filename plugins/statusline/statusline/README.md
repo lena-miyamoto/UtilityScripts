@@ -1,6 +1,6 @@
 # statusline (Claude Code)
 
-Custom Claude Code statusline. Claude Code pipes status JSON on stdin and
+Custom Claude Code main statusline. Claude Code pipes status JSON on stdin and
 reads the rendered statusline text from stdout. Stdlib only — no runtime
 dependencies.
 
@@ -45,90 +45,20 @@ to Anthropic pricing for unrecognized models (~7× overestimate).
 `CLAUDE_MONTHLY_BUDGET` (default 200) sets the budget ceiling for Anthropic
 models; `CLAUDE_CONFIG_DIR` overrides config location.
 
-## Subagent statusline
-
-> **Claude Code 2.1.322 or older only.** 2.1.323 removed `subagentStatusLine`:
-> the key loads without error but has no effect, and subagent rows always use
-> the built-in look. See [Pinning Claude Code](#pinning-claude-code).
-
-`subagent-statusline` renders the per-row body for the subagent panel
-(`subagentStatusLine`). It receives one JSON object on stdin — the base hook
-fields plus `columns` and a `tasks` array — and writes one JSON line per row:
-
-```json
-{"id": "<task id>", "content": "<row body>"}
-```
-
-Row body, in order:
-
-```text
-<status> <name> [<agentType>] · <description> · <label>  [<bar>] <pct> <tokens>/<size> <spark> <age>  <model> ⚡<effort>  <cwd>
-```
-
-All 2.1.322 task fields, plus top-level `columns`, are consumed:
-
-| Field                 | Use                                                                                                   |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `id`                  | Output key; skipped when absent                                                                       |
-| `name`                | Row label; falls back to `agentType`, `type`, `id`, then `?`                                          |
-| `agentType`           | Bracketed badge when it differs from the row label (e.g. `[Explore]`)                                 |
-| `type`                | Bracketed badge for non-`local_agent` types; suppressed when it equals `name` or `agentType`          |
-| `status`              | Colored glyph: `▶` running; `✓ completed`, `✗ failed`, `⊘ killed` show the glyph plus the status word |
-| `description`         | Work requested by the caller                                                                          |
-| `label`               | Live progress summary, appended after `description` when it differs                                   |
-| `startTime`           | Age, e.g. `12s`, `1m05s`, `2h03m`                                                                     |
-| `model`               | Model id, before the cwd suffix                                                                       |
-| `effort`              | `⚡<level>` after the model                                                                           |
-| `tokenCount`          | Tokens used; `80k tok` when no context size is known                                                  |
-| `contextWindowSize`   | 8-char context bar with percentage and `used/size`                                                    |
-| `tokenSamples`        | Sparkline of the last 8 samples (`▁`→`█`)                                                             |
-| `cwd`                 | Basename, only when it differs from the session's `cwd`                                               |
-| `columns` (top level) | Hard row width; ANSI-aware truncation with `…`                                                        |
-
-`columns` is measured in terminal columns, so wide (CJK/emoji) characters count
-as two. ANSI color sequences are preserved when a row is truncated.
-
-## Pinning Claude Code
-
-These steps target the native and npm installs; Homebrew, WinGet, and other
-package-manager installs do not auto-update in the background.
-
-The native installer updates in the background and would move you onto 2.1.323+.
-To stay on 2.1.322:
-
-1. Install it explicitly: `claude install 2.1.322`
-2. Disable background updates in the **global** `settings.json`
-   (`$CLAUDE_CONFIG_DIR`, default `~/.claude`):
-
-```json
-{
-  "env": {
-    "DISABLE_AUTOUPDATER": "1"
-  }
-}
-```
-
-3. Confirm with `claude doctor`: the `Auto-updates` line must read
-   `disabled (set by env: DISABLE_AUTOUPDATER)`.
-
-`DISABLE_AUTOUPDATER` stops background updates only; `claude update` still
-works. To block every update path, use `DISABLE_UPDATES` instead — but set it
-*after* installing 2.1.322, because it also blocks `claude install`.
-
 ## File layout
 
 - `statusline.py` — the main bar: parse stdin JSON, render bar/model/git/vim/rate,
   compute cost.
-- `subagent-statusline.py` — the subagent panel rows; loaded via
-  `shared.load_subagent()` (hyphenated names aren't `import`able).
 - `shared.py` — shared helpers, per-model pricing (incl. DeepSeek peak/off-peak),
-  cost computation, and the subagent loader.
+  cost computation.
 - `install-statusline.py` — stdlib-only installer: provisions the venv and wires
-  `statusLine` + `subagentStatusLine` into the global `settings.json`
-  (`$CLAUDE_CONFIG_DIR`, default `~/.claude`).
-- `test-statusline.py`, `test-subagent-statusline.py` — pytest suites importing
-  the real modules.
+  `statusLine` into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default
+  `~/.claude`).
+- `test-statusline.py` — pytest suite importing the real modules.
 - `pyproject.toml` — uv project; no runtime deps, `pytest` dev dependency;
-  exposes the `statusline` and `subagent-statusline` console scripts.
+  exposes the `statusline` console script.
 - `uv.lock` — committed lockfile.
 - `.python-version` — `3.12`.
+
+Subagent rows are customized by the plugin's `hooks/register.ts` (`AgentRow`
+render hook), which lives beside this directory, not here.

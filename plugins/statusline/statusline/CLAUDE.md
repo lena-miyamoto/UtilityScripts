@@ -1,7 +1,7 @@
 # statusline
 
-Claude Code statusline (`statusline.py` main bar, `subagent-statusline.py`
-subagent rows — Python, stdlib only).
+Claude Code main statusline (`statusline.py` — Python, stdlib only). Subagent
+rows are the plugin's `AgentRow` hook (`../hooks/register.ts`, TypeScript).
 
 ## Working here
 

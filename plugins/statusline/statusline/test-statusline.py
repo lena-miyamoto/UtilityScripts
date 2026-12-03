@@ -7,7 +7,6 @@ Cost functions are monkeypatched in ``render`` tests so no filesystem scan runs.
 import importlib.util
 import json
 import pathlib
-import subprocess
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -326,48 +325,30 @@ def test_render_missing_model(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_version_tuple_parses_version():
-    assert install._version_tuple("2.1.322 (Claude Code)") == (2, 1, 322)
-    assert install._version_tuple("2.1.323") == (2, 1, 323)
+def test_main_removes_stale_subagent_statusline(monkeypatch, tmp_path):
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "subagentStatusLine": {
+                    "type": "command",
+                    "command": "uv run --no-sync --project /x subagent-statusline",
+                },
+                "env": {"STATUSLINE_TEST": "1"},
+            }
+        ),
+        encoding="utf-8",
+    )
 
+    monkeypatch.setattr(install, "SETTINGS", settings_path)
+    monkeypatch.setattr(
+        install.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0),
+    )
 
-def test_version_tuple_returns_none_without_version():
-    assert install._version_tuple("unknown build") is None
-    assert install._version_tuple("") is None
-    assert install._version_tuple(None) is None
+    assert install.main() == 0
 
-
-def _fake_claude(monkeypatch, stdout=None, exc=None):
-    def run(*args, **kwargs):
-        if exc is not None:
-            raise exc
-        return SimpleNamespace(stdout=stdout)
-
-    monkeypatch.setattr(install.subprocess, "run", run)
-
-
-def test_warn_if_subagent_removed_silent_on_last_supported_version(monkeypatch, capsys):
-    _fake_claude(monkeypatch, stdout="2.1.322 (Claude Code)")
-    install.warn_if_subagent_removed()
-    assert capsys.readouterr().err == ""
-
-
-def test_warn_if_subagent_removed_warns_on_2_1_323(monkeypatch, capsys):
-    _fake_claude(monkeypatch, stdout="2.1.323 (Claude Code)")
-    install.warn_if_subagent_removed()
-    err = capsys.readouterr().err
-    assert "warning: Claude Code 2.1.323 ignores subagentStatusLine" in err
-    assert "claude install 2.1.322" in err
-
-
-def test_warn_if_subagent_removed_silent_on_unparsable_version(monkeypatch, capsys):
-    _fake_claude(monkeypatch, stdout="unknown build")
-    install.warn_if_subagent_removed()
-    assert capsys.readouterr().err == ""
-
-
-def test_warn_if_subagent_removed_silent_on_subprocess_failure(monkeypatch, capsys):
-    for exc in (OSError("claude missing"), subprocess.SubprocessError("boom")):
-        _fake_claude(monkeypatch, exc=exc)
-        install.warn_if_subagent_removed()
-        assert capsys.readouterr().err == ""
+    result = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert "subagentStatusLine" not in result
+    assert result["env"] == {"STATUSLINE_TEST": "1"}
