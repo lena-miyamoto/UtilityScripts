@@ -15,21 +15,32 @@ if ! [ -d ~/.claude ]; then
 fi
 
 AUTH_TOKEN=""
+TOTAL_BUDGET=""
 if [ -f ~/.claude/settings.json ]; then
   AUTH_TOKEN=$(jq -r '.env.ANTHROPIC_AUTH_TOKEN // empty' ~/.claude/settings.json 2>/dev/null) || AUTH_TOKEN=""
+  TOTAL_BUDGET=$(jq -r '.env.CLAUDE_CODE_TOTAL_BUDGET // empty' ~/.claude/settings.json 2>/dev/null) || TOTAL_BUDGET=""
 fi
 
-if [ -n "$AUTH_TOKEN" ]; then
-  jq --arg val "$AUTH_TOKEN" '.env.ANTHROPIC_AUTH_TOKEN = $val' "$SCRIPT_DIR/agent-templates/claude-global/settings.json" >~/.claude/settings.json
-else
-  cp -vf "$SCRIPT_DIR/agent-templates/claude-global/settings.json" ~/.claude/settings.json
+jq --arg auth "$AUTH_TOKEN" --arg total_budget "$TOTAL_BUDGET" \
+  'if $auth != "" then .env.ANTHROPIC_AUTH_TOKEN = $auth else . end
+   | if $total_budget != "" then .env.CLAUDE_CODE_TOTAL_BUDGET = $total_budget else . end' \
+  "$SCRIPT_DIR/agent-templates/claude-global/settings.json" >~/.claude/settings.json
+
+if [ -z "$AUTH_TOKEN" ]; then
   echo "[UBUNTU SETUP] Set ANTHROPIC_AUTH_TOKEN manually in ~/.claude/settings.json (template leaves a placeholder)."
+fi
+if [ -z "$TOTAL_BUDGET" ]; then
+  echo "[UBUNTU SETUP] Set CLAUDE_CODE_TOTAL_BUDGET manually in ~/.claude/settings.json (template leaves a placeholder)."
 fi
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/permissions.json" ~/.claude/permissions.json
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/CLAUDE.md" ~/.claude/CLAUDE.md
 
 claude plugin marketplace add lena-miyamoto/UtilityScripts
 claude plugin marketplace update lena-miyamoto
+
+claude plugin install dev-utils@lena-miyamoto
+claude plugin update dev-utils@lena-miyamoto
+claude plugin enable dev-utils@lena-miyamoto || true
 
 claude plugin install tool-permissions@lena-miyamoto
 claude plugin update tool-permissions@lena-miyamoto
