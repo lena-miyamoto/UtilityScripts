@@ -11,8 +11,8 @@ Repo shape: detect it per file, not per repo. A uv project is a `pyproject.toml`
 the file — for example, its `[tool.setuptools.package-dir]` or `py-modules` places the file, its
 `[tool.pytest.ini_options] testpaths` includes it, or a `tests/` directory sits beside it. Bare
 `pyproject.toml` presence does not make a file part of that project. In this repo the root
-`pyproject.toml` covers `.claude/scripts`, installs the `statusline` and `csv-tool` console scripts,
-and collects every Python test under `tests/`. The tool-permissions hook subproject keeps its own
+`pyproject.toml` covers `.claude/scripts`, installs the `statusline` console script, and collects
+every Python test under `tests/`. The tool-permissions hook subproject keeps its own
 `pyproject.toml` for runtime packaging (the plugin's hook command runs it); csv-tool is a stdlib-only
 script run directly with `python3`, and its tests also live under the root `tests/` tree. Scripts
 outside those projects are standalone. Run the root test suite for any file that belongs to a uv

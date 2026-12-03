@@ -23,7 +23,7 @@ the source tree:
 - `tests/plugins/statusline/statusline/test-statusline.py` — `statusline.py`,
   `shared.py`, `install-statusline.py`. Subagent rows are the plugin's TypeScript
   `hooks/register.ts` (`AgentRow` hook), not part of this Python project.
-- `tests/plugins/dev-utils/skills/csv-tool/scripts/test_csvtool.py` — `csv-util.py`.
+- `tests/plugins/dev-utils/skills/csv-tool/scripts/test_csv_util.py` — `csv-util.py`.
 - `tests/plugins/tool-permissions/hooks/tool-permissions/test_main.py` — `main.py`.
 
 Project ownership (which `pyproject.toml` covers which file) is defined in
@@ -42,13 +42,14 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 1. **Mock subprocess seams; spawn only the unit under test.** Do not run a helper binary
    to fabricate input you could make yourself: monkeypatch `subprocess.run`
    (statusline) or feed synthetic sources (tool-permissions). Two integration cases are
-   legitimate because the binary *is* the unit:
-   - csv-tool smoke tests spawn the installed `csv-tool` console script.
+   legitimate because the process under test is the unit:
+   - csv-tool smoke tests run `csv-util.py` directly with the interpreter.
    - tool-permissions `_git_paths_tracked` builds a real git repo in `tmp_path` — the hook
      shells out to `git`, so the repo must be real.
 2. **No real disk outside `tmp_path`.** This repo has no pyfakefs — `tmp_path` is a real
    temp dir under `/tmp`. Every read/write a test makes goes through `tmp_path`; never
-   open, stat, or write `~`, a repo-relative path, or a hard-coded absolute path.
+   open, stat, or write `~`, a repo-relative path, or a hard-coded absolute path — except
+   the repository path of the script under test, which the test may execute.
 3. **No network.** No test dials a host. Fake the fetch seam or use synthetic inputs; a
    `http(s)://` literal is fine only when handed to a mock.
 4. **No implementation-text assertion.** Asserting a substring of a module's source is a
@@ -60,7 +61,7 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 
 - Tests import the module under test directly: the editable install exposes
   `.claude/scripts`, and the root `pyproject.toml` `pythonpath` adds each plugin source
-  directory (`import main`, `import statusline`, `import csvtool`).
+  directory (`import main`, `import statusline`).
 - Hyphenated scripts are not importable by name. Load them with
   `importlib.util.spec_from_file_location` when a test must import one.
 - tool-permissions tests build synthetic policy sources with the local `src()`/`ev()`
@@ -87,8 +88,8 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 2. The test spawns a real binary only for the two integration cases above.
 3. No test reads a module's source to assert on its text.
 4. Root changes: `uv run lint` reports clean (ruff check + `ruff format --check`).
-5. No network, and no filesystem touch outside `tmp_path` (csv-tool's own input/output paths
-   excepted).
+5. No network, and no filesystem touch outside `tmp_path` (the script under test and
+   csv-tool's own input/output paths excepted).
 
 ## Output
 

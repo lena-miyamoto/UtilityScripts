@@ -15,7 +15,7 @@ import utils
 
 @pytest.mark.parametrize(
     "name",
-    ["lint_md", "lint", "format", "test", "statusline", "csv_tool"],
+    ["lint_md", "lint", "format", "test", "statusline"],
 )
 def test_entry_point_callables(name):
     assert callable(getattr(entrypoints, name))
@@ -27,7 +27,7 @@ def test_utils_callables(name):
 
 
 def test_import_from_wires_plugin_dir(monkeypatch):
-    # The root pytest `pythonpath` already exposes every plugin source dir, so
+    # The root pytest `pythonpath` already exposes each plugin source dir, so
     # strip the statusline dir first. Deleting the `sys.path.insert` in
     # `entrypoints._import_from` makes this test fail.
     target = "plugins/statusline/statusline"
@@ -40,15 +40,9 @@ def test_import_from_wires_plugin_dir(monkeypatch):
     assert importlib.import_module("statusline") is not None
 
 
-@pytest.mark.parametrize(
-    ("entry_name", "target", "module_name"),
-    [
-        ("statusline", "plugins/statusline/statusline", "statusline"),
-        ("csv_tool", "plugins/dev-utils/skills/csv-tool/scripts", "csvtool"),
-    ],
-)
-def test_entry_point_wires_plugin_dir_and_calls_main(entry_name, target, module_name, monkeypatch):
-    # The root pytest `pythonpath` exposes every plugin source dir, which would
+def test_entry_point_wires_plugin_dir_and_calls_main(monkeypatch):
+    entry_name, target, module_name = "statusline", "plugins/statusline/statusline", "statusline"
+    # The root pytest `pythonpath` exposes each plugin source dir, which would
     # mask a deleted `_import_from` call. Strip it first, drop any cached module,
     # and install a sentinel so `from <module> import main` returns the fake.
     monkeypatch.setattr(sys, "path", [p for p in sys.path if target not in p])

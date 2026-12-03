@@ -22,14 +22,6 @@ def statusline():
     return main()
 
 
-def csv_tool():
-    """Run the csv-tool plugin's CLI (the root project's console script)."""
-    _import_from("plugins/dev-utils/skills/csv-tool/scripts")
-    from csvtool import main
-
-    return main()
-
-
 def lint_md():
     """Run rumdl on repo markdown files.
 

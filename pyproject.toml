@@ -20,7 +20,6 @@ lint = "entrypoints:lint"
 format = "entrypoints:format"
 test = "entrypoints:test"
 statusline = "entrypoints:statusline"
-csv-tool = "entrypoints:csv_tool"
 
 [tool.setuptools]
 py-modules = ["entrypoints", "utils"]
@@ -44,7 +43,6 @@ pythonpath = [
     ".claude/scripts",
     "plugins/statusline/statusline",
     "plugins/tool-permissions/hooks/tool-permissions",
-    "plugins/dev-utils/skills/csv-tool/scripts",
 ]
 python_files = ["test_*.py", "*_test.py", "test-*.py"]
 
