@@ -1,7 +1,7 @@
 """tool-permissions PreToolUse hook (Python + rable).
 
 Enforces regex allow/ask/deny policy on every tool call. Replaces the legacy
-TypeScript hook's hand-rolled shell lexer with rable 0.2.1 (a Rust bash-5.3
+TypeScript hook's hand-rolled shell lexer with rable 0.2.2 (a Rust bash-5.3
 parser). Policy semantics are preserved; only the shell-splitting layer changed.
 """
 

@@ -1,8 +1,7 @@
 """pytest suite for the tool-permissions hook.
 
 Imports the real ``main`` module — no re-pasted copies — so the suite stays
-green as the implementation drifts. See CLAUDE.md "Test structure" for the
-section map.
+green as the implementation drifts.
 """
 
 import json
@@ -11,10 +10,9 @@ import re
 import subprocess
 from pathlib import Path
 
-import pytest
-
 import main
-
+import pytest
+import rable
 
 # Resolve the real home dir at runtime so the suite never hard-codes a
 # user-specific path (mirrors the hook's own `os.path.expanduser("~")`).
@@ -59,13 +57,17 @@ def test_read_sexp_word_escapes():
 def test_read_sexp_verbatim_redirect_target():
     # rable writes redirect targets verbatim (no escaping) inside delim quotes.
     assert main.read_sexp(r'(redirect ">" ""my file.txt"")') == [
-        "redirect", ">", '"my file.txt"',
+        "redirect",
+        ">",
+        '"my file.txt"',
     ]
 
 
 def test_read_sexp_heredoc_real_newline():
     assert main.read_sexp('(redirect "<<" "hello $(date)\n")') == [
-        "redirect", "<<", "hello $(date)\n",
+        "redirect",
+        "<<",
+        "hello $(date)\n",
     ]
 
 
@@ -74,11 +76,14 @@ def test_read_sexp_ints_symbols_empty_roundtrip():
     assert main.read_sexp("(command)") == ["command"]
     assert main.read_sexp('(word "")') == ["word", ""]
     assert main.read_sexp('(command (word "cat") (word "file with spaces.txt"))') == [
-        "command", ["word", "cat"], ["word", "file with spaces.txt"],
+        "command",
+        ["word", "cat"],
+        ["word", "file with spaces.txt"],
     ]
     # cond-term is verbatim, so the raw quotes survive.
     assert main.read_sexp(r'(cond (cond-unary "-z" (cond-term ""$x"")))') == [
-        "cond", ["cond-unary", "-z", ["cond-term", '"$x"']],
+        "cond",
+        ["cond-unary", "-z", ["cond-term", '"$x"']],
     ]
 
 
@@ -92,17 +97,20 @@ def test_fail_closed_unparseable():
         assert ev(bad).decision == "ask", bad
 
 
-def test_trust_parser_unclosed_quote():
-    # rable drops the unclosed-quote word; `echo` is what executes.
+def test_unclosed_quote_fails_closed():
+    # rable raises MatchedPairError; main.py maps ParseError/MatchedPairError to
+    # UnparseableCommand and returns ask with the raw source echoed.
+    with pytest.raises(rable.MatchedPairError):
+        rable.parse('echo "unclosed')
     r = ev('echo "unclosed')
     assert r.decision == "ask"
-    assert r.cmds == ["echo"]
+    assert r.cmds == ['echo "unclosed']
 
 
-def test_bare_flow_keywords_parse_as_empty():
-    # Documented deviation: bare do/then/else/elif parse as empty -> allow.
+def test_bare_flow_keywords_fail_closed():
+    # rable 0.2.2 fails closed on a bare flow keyword instead of parsing it empty.
     for kw in ["do", "then", "else", "elif"]:
-        assert ev(kw).decision == "allow", kw
+        assert ev(kw).decision == "ask", kw
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +122,7 @@ def test_empty_handling():
     assert ev("").decision == "ask"
     assert ev("").cmds == ["(empty)"]
     assert ev("# comment").cmds == ["(empty)"]
-    assert ev(";").decision == "allow"
+    assert ev(";").decision == "ask"
 
 
 # ---------------------------------------------------------------------------
@@ -158,9 +166,10 @@ def test_aggregation_unsafe_sibling_filtered():
 def test_flow_if_elif_else():
     s = src(deny={"Bash": ["^ssh"]})
     assert ev("if ssh host; then echo ok; fi", s).decision == "deny"
-    assert ev(
-        "if false; then echo a; elif ssh host; then echo b; else echo c; fi", s
-    ).decision == "deny"
+    assert (
+        ev("if false; then echo a; elif ssh host; then echo b; else echo c; fi", s).decision
+        == "deny"
+    )
 
 
 def test_flow_while_until():
@@ -370,7 +379,11 @@ def test_normalize_quoted_command_name():
 
 def test_normalize_timeout():
     assert main.normalize_words(["timeout", "5", "xargs", "-n", "4", "rg", "p"]) == [
-        "xargs", "-n", "4", "rg", "p",
+        "xargs",
+        "-n",
+        "4",
+        "rg",
+        "p",
     ]
     assert main.normalize_words(["timeout", "-s", "KILL", "5", "rm"]) == ["rm"]
 
@@ -388,11 +401,25 @@ def test_normalize_env():
     # so the wrapper must be left intact (fail-closed)
     assert main.normalize_words(["env", "-S", "FOO=1", "ssh"]) == ["env", "-S", "FOO=1", "ssh"]
     assert main.normalize_words(["env", "-S", "ssh", "host"]) == ["env", "-S", "ssh", "host"]
-    assert main.normalize_words(["env", "--split-string=ssh host"]) == ["env", "--split-string=ssh host"]
-    assert main.normalize_words(["env", "-C", "~/.ssh", "cat", "id_rsa"]) == ["env", "-C", "~/.ssh", "cat", "id_rsa"]
+    assert main.normalize_words(["env", "--split-string=ssh host"]) == [
+        "env",
+        "--split-string=ssh host",
+    ]
+    assert main.normalize_words(["env", "-C", "~/.ssh", "cat", "id_rsa"]) == [
+        "env",
+        "-C",
+        "~/.ssh",
+        "cat",
+        "id_rsa",
+    ]
     assert main.normalize_words(["env", "--chdir=~/.ssh", "ls"]) == ["env", "--chdir=~/.ssh", "ls"]
     # glued short forms are just as opaque -> left intact (fail-closed)
-    assert main.normalize_words(["env", "-C~/.ssh", "cat", "id_rsa"]) == ["env", "-C~/.ssh", "cat", "id_rsa"]
+    assert main.normalize_words(["env", "-C~/.ssh", "cat", "id_rsa"]) == [
+        "env",
+        "-C~/.ssh",
+        "cat",
+        "id_rsa",
+    ]
     assert main.normalize_words(["env", "-Sssh", "host"]) == ["env", "-Sssh", "host"]
     # assignment-shaped arg after the command is preserved, not stripped
     assert main.normalize_words(["env", "grep", "a=b"]) == ["grep", "a=b"]
@@ -413,9 +440,7 @@ def test_extract_assignment_substitutions():
     assert main.extract_assignment_substitutions(["X=$(git push)"]) == "git push"
     assert main.extract_assignment_substitutions(["A=$(a)", "B=$(b)"]) == "a; b"
     assert main.extract_assignment_substitutions(["export", "X=$(git push)"]) == "git push"
-    assert main.extract_assignment_substitutions(
-        ["local", "-a", "X=$(git push)"]
-    ) == "git push"
+    assert main.extract_assignment_substitutions(["local", "-a", "X=$(git push)"]) == "git push"
     assert main.extract_assignment_substitutions(["declare", "-r", "X=$(git push)"]) == "git push"
     assert main.extract_assignment_substitutions(["readonly", "X=$(git push)"]) == "git push"
     assert main.extract_assignment_substitutions(["typeset", "X=$(git push)"]) == "git push"
@@ -723,7 +748,7 @@ def test_match_string_canonical_spacing():
 
 
 def test_match_string_quoted_arg_allows():
-    s = src(allow={"Bash": ['^git -C [\'\\"]?\\S+[\'\\"]? status$']})
+    s = src(allow={"Bash": ["^git -C ['\\\"]?\\S+['\\\"]? status$"]})
     assert ev('git -C "dir" status', s).decision == "allow"
 
 
@@ -889,7 +914,9 @@ def test_sed_script():
 
 
 def test_sed_expression_flag():
-    assert main.sed_expression_script("--expression=s/a/b/", ["sed", "--expression=s/a/b/", "f"], 1) == ("s/a/b/", 2)
+    assert main.sed_expression_script(
+        "--expression=s/a/b/", ["sed", "--expression=s/a/b/", "f"], 1
+    ) == ("s/a/b/", 2)
     assert main.is_safe_sed(["sed", "--expression=s/a/b/", "f"]) is True
 
 
@@ -923,16 +950,18 @@ def test_sed_stdin_only():
 
 def test_sed_in_place_edit_rule():
     edit_deny = [src(deny={"Edit": [f"^{HOME_RE}/\\.ssh/.*$"]})]
-    assert main.is_safe_sed_in_place(
-        ["sed", "-i", "s/a/b/", f"{HOME}/.ssh/id_rsa"], edit_deny
-    ) is False
-    assert main.is_safe_sed_in_place(
-        ["sed", "-i", "s/a/b/", "/tmp/ok"], edit_deny
-    ) is True
+    assert (
+        main.is_safe_sed_in_place(["sed", "-i", "s/a/b/", f"{HOME}/.ssh/id_rsa"], edit_deny)
+        is False
+    )
+    assert main.is_safe_sed_in_place(["sed", "-i", "s/a/b/", "/tmp/ok"], edit_deny) is True
     # `..` traversal resolves to the protected path.
-    assert main.is_safe_sed_in_place(
-        ["sed", "-i", "s/a/b/", f"{HOME}/decoy/../.ssh/id_rsa"], edit_deny
-    ) is False
+    assert (
+        main.is_safe_sed_in_place(
+            ["sed", "-i", "s/a/b/", f"{HOME}/decoy/../.ssh/id_rsa"], edit_deny
+        )
+        is False
+    )
 
 
 def test_sed_in_place_implicit_pipeline():
@@ -959,7 +988,17 @@ def test_awk_safe_forms():
 
 
 def test_awk_division():
-    for prog in ["$2/$1", "1/2", "a++ / 2", "++a / 2", "(a+b)/c", "$0/2", "a[1]/2", '"s"/2', "a /= 2"]:
+    for prog in [
+        "$2/$1",
+        "1/2",
+        "a++ / 2",
+        "++a / 2",
+        "(a+b)/c",
+        "$0/2",
+        "a[1]/2",
+        '"s"/2',
+        "a /= 2",
+    ]:
         assert main.is_safe_awk_program(prog) is True
 
 
@@ -1058,9 +1097,7 @@ def test_path_arg_embedded_quote():
 
 
 def test_path_arg_read_allow_override():
-    cat_allow = src(
-        allow={"Bash": ["^cat"], "Read": [f"^{HOME_RE}/\\.ssh/id_rsa$"]}
-    )
+    cat_allow = src(allow={"Bash": ["^cat"], "Read": [f"^{HOME_RE}/\\.ssh/id_rsa$"]})
     cred = src(deny={"Read": [f"^{HOME_RE}/\\.ssh/.*$"]})
     assert ev(f"cat {HOME}/.ssh/id_rsa", cat_allow, cred).decision == "allow"
     assert ev(f"cat {HOME}/.ssh/id_rsa", src(allow={"Bash": ["^cat"]}), cred).decision == "deny"
@@ -1087,7 +1124,9 @@ def test_operand_roles_table():
     assert main._operand_roles("install", ["a", "b"], None) == [(True, False), (False, True)]
     assert main._operand_roles("ln", ["a", "b"], None) == [(True, False), (False, True)]
     assert main._operand_roles("rsync", ["a", "b", "c"], None) == [
-        (True, False), (True, False), (False, True),
+        (True, False),
+        (True, False),
+        (False, True),
     ]
     # mv sources are read *and* removed; -t moves the destination index.
     assert main._operand_roles("mv", ["a", "b"], None) == [(True, True), (False, True)]
@@ -1097,7 +1136,9 @@ def test_operand_roles_table():
         assert main._operand_roles(name, ["a", "b"], None) == [(False, True), (False, True)], name
     # Output-via-flag commands: the flag value is the output, the rest inputs.
     for name in ("pandoc", "mutool", "yt-dlp", "unzip"):
-        assert main._operand_roles(name, ["in", "out"], None) == [(True, False), (True, False)], name
+        assert main._operand_roles(name, ["in", "out"], None) == [(True, False), (True, False)], (
+            name
+        )
         assert main._operand_roles(name, ["in", "out"], 1) == [(True, False), (False, True)], name
     # First-input-second-output commands.
     assert main._operand_roles("pdftotext", ["in"], None) == [(True, False)]
@@ -1289,8 +1330,20 @@ def test_io_path_pdftotext_second_output(monkeypatch):
     # Second positional is the output; a lone PDF is read-only.
     edit = src(allow={"Bash": ["^pdftotext"]}, deny={"Edit": [f"^{HOME_RE}/out\\.txt$"]})
     assert ev(f"pdftotext {HOME}/in.pdf {HOME}/out.txt", edit).decision == "deny"
-    assert ev(f"pdftotext {HOME}/in.pdf", src(allow={"Bash": ["^pdftotext"]}, deny={"Edit": [f"^{HOME_RE}/in\\.pdf$"]})).decision == "allow"
-    assert ev(f"pdftotext {HOME}/in.pdf", src(allow={"Bash": ["^pdftotext"]}, deny={"Read": [f"^{HOME_RE}/in\\.pdf$"]})).decision == "deny"
+    assert (
+        ev(
+            f"pdftotext {HOME}/in.pdf",
+            src(allow={"Bash": ["^pdftotext"]}, deny={"Edit": [f"^{HOME_RE}/in\\.pdf$"]}),
+        ).decision
+        == "allow"
+    )
+    assert (
+        ev(
+            f"pdftotext {HOME}/in.pdf",
+            src(allow={"Bash": ["^pdftotext"]}, deny={"Read": [f"^{HOME_RE}/in\\.pdf$"]}),
+        ).decision
+        == "deny"
+    )
 
 
 def test_io_path_tesseract_second_output(monkeypatch):
@@ -1322,17 +1375,38 @@ def test_project_file_op_inside_outside(monkeypatch):
 
 def test_project_file_op_target_dir_forms(monkeypatch):
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: True)
-    assert main.evaluate_project_file_op(["cp", "-t", PROJ + "/d", PROJ + "/a"], [src()], PROJ).decision == "allow"
-    assert main.evaluate_project_file_op(["cp", "-t" + PROJ + "/d", PROJ + "/a"], [src()], PROJ).decision == "allow"
-    assert main.evaluate_project_file_op(["cp", "-rt" + PROJ + "/d", PROJ + "/a"], [src()], PROJ).decision == "allow"
-    assert main.evaluate_project_file_op(
-        ["cp", "--target-directory=" + PROJ + "/d", PROJ + "/a"], [src()], PROJ
-    ).decision == "allow"
+    assert (
+        main.evaluate_project_file_op(
+            ["cp", "-t", PROJ + "/d", PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(
+            ["cp", "-t" + PROJ + "/d", PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(
+            ["cp", "-rt" + PROJ + "/d", PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(
+            ["cp", "--target-directory=" + PROJ + "/d", PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
 
 
 def test_project_file_op_gio_trash(monkeypatch):
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: True)
-    assert main.evaluate_project_file_op(["gio", "trash", PROJ + "/foo"], [src()], PROJ).decision == "allow"
+    assert (
+        main.evaluate_project_file_op(["gio", "trash", PROJ + "/foo"], [src()], PROJ).decision
+        == "allow"
+    )
     assert main.evaluate_project_file_op(["gio", "list", PROJ + "/foo"], [src()], PROJ) is None
 
 
@@ -1372,13 +1446,21 @@ def test_project_file_op_sensitive_dir_allowlisted(monkeypatch):
     # specific path mutation-allow-listed (e.g. `.claude/**/*.md`) is trusted.
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: False)
     s = src(allow={"Edit": [r"^/work/\.claude/.*\.md$"]})
-    assert main.evaluate_project_file_op(["rm", "/work/.claude/foo.md"], [s], "/work").decision == "allow"
+    assert (
+        main.evaluate_project_file_op(["rm", "/work/.claude/foo.md"], [s], "/work").decision
+        == "allow"
+    )
     # The allow-listed destination is trusted, but an untracked non-allow-listed
     # source still gates the copy.
-    assert main.evaluate_project_file_op(["cp", "/work/a.md", "/work/.claude/b.md"], [s], "/work") is None
+    assert (
+        main.evaluate_project_file_op(["cp", "/work/a.md", "/work/.claude/b.md"], [s], "/work")
+        is None
+    )
     # Non-.md and non-allow-listed paths in the sensitive dir still ask.
     assert main.evaluate_project_file_op(["rm", "/work/.claude/foo.txt"], [s], "/work") is None
-    assert main.evaluate_project_file_op(["rm", "/work/.claude/settings.json"], [s], "/work") is None
+    assert (
+        main.evaluate_project_file_op(["rm", "/work/.claude/settings.json"], [s], "/work") is None
+    )
     assert main.evaluate_project_file_op(["rm", "/work/.git/config"], [s], "/work") is None
 
 
@@ -1407,9 +1489,7 @@ def test_redirect_to_mutation_allowlisted_target(monkeypatch):
 
 def test_redirect_allowlisted_target_deny_blocks_allow(monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    global_allow = src(
-        allow={"Bash": [r"^echo(\s|$)"], "Edit": [r"^/work/\.claude/.*\.md$"]}
-    )
+    global_allow = src(allow={"Bash": [r"^echo(\s|$)"], "Edit": [r"^/work/\.claude/.*\.md$"]})
     project_deny = src(deny={"Edit": [r"^/work/\.claude/secret\.md$"]})
     # A higher-priority deny on the target blocks the auto-allow; the redirect
     # targets a non-safe path, so it fails closed to ask rather than deny.
@@ -1424,10 +1504,7 @@ def test_project_file_op_untracked_asks(monkeypatch):
 def test_project_file_op_mutating_allowlist_carves_out_untracked(monkeypatch):
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: False)
     s = src(allow={"Edit": [f"^{re.escape(PROJ)}/foo$"]})
-    assert (
-        main.evaluate_project_file_op(["rm", PROJ + "/foo"], [s], PROJ).decision
-        == "allow"
-    )
+    assert main.evaluate_project_file_op(["rm", PROJ + "/foo"], [s], PROJ).decision == "allow"
 
 
 def test_project_file_op_read_allowlist_does_not_carve_out(monkeypatch):
@@ -1453,14 +1530,11 @@ def test_project_file_op_deny_beats_allowlist(monkeypatch):
     # A mutating allowlist alone exempts `rm`, so this call consults `allow_src`
     # (remove it from the list and the result drops to ask, failing here).
     assert (
-        main.evaluate_project_file_op(["rm", PROJ + "/foo"], [allow_src], PROJ).decision
-        == "allow"
+        main.evaluate_project_file_op(["rm", PROJ + "/foo"], [allow_src], PROJ).decision == "allow"
     )
     # Same source: allow outranks deny, so the collapsed allow wins.
     s = src(allow={"Edit": [path]}, deny={"Edit": [path]})
-    assert (
-        main.evaluate_project_file_op(["rm", PROJ + "/foo"], [s], PROJ).decision == "allow"
-    )
+    assert main.evaluate_project_file_op(["rm", PROJ + "/foo"], [s], PROJ).decision == "allow"
     # rm deletes `foo`; the higher-priority mutating deny beats the allowlist.
     assert (
         main.evaluate_project_file_op(["rm", PROJ + "/foo"], [deny_src, allow_src], PROJ).decision
@@ -1473,29 +1547,52 @@ def test_project_file_op_root_delete_denied(monkeypatch):
     assert main.evaluate_project_file_op(["rm", PROJ], [src()], PROJ).decision == "deny"
     assert main.evaluate_project_file_op(["rmdir", PROJ], [src()], PROJ).decision == "deny"
     assert main.evaluate_project_file_op(["gio", "trash", PROJ], [src()], PROJ).decision == "deny"
-    assert main.evaluate_project_file_op(["mv", PROJ, PROJ + "/x"], [src()], PROJ).decision == "deny"
+    assert (
+        main.evaluate_project_file_op(["mv", PROJ, PROJ + "/x"], [src()], PROJ).decision == "deny"
+    )
     # cp never removes the project root, so a root operand is not a hard deny
     # (git-tracking is stubbed true here, so it auto-allows rather than asking
     # on the untracked "backup" destination — either way, not a deny).
-    assert main.evaluate_project_file_op(["cp", PROJ, PROJ + "/backup"], [src()], PROJ).decision != "deny"
+    assert (
+        main.evaluate_project_file_op(["cp", PROJ, PROJ + "/backup"], [src()], PROJ).decision
+        != "deny"
+    )
 
 
 def test_project_file_op_mv_target_dir_dest(monkeypatch):
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: True)
     # A -t/--target-directory destination is not a removed source, so moving a
     # file *into* the project root is not a false "project root removal".
-    assert main.evaluate_project_file_op(["mv", "-t", PROJ, PROJ + "/a"], [src()], PROJ).decision == "allow"
-    assert main.evaluate_project_file_op(["mv", "-t" + PROJ, PROJ + "/a"], [src()], PROJ).decision == "allow"
-    assert main.evaluate_project_file_op(
-        ["mv", "--target-directory=" + PROJ, PROJ + "/a"], [src()], PROJ
-    ).decision == "allow"
-    assert main.evaluate_project_file_op(
-        ["mv", "--target-directory", PROJ, PROJ + "/a"], [src()], PROJ
-    ).decision == "allow"
+    assert (
+        main.evaluate_project_file_op(["mv", "-t", PROJ, PROJ + "/a"], [src()], PROJ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(["mv", "-t" + PROJ, PROJ + "/a"], [src()], PROJ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(
+            ["mv", "--target-directory=" + PROJ, PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
+    assert (
+        main.evaluate_project_file_op(
+            ["mv", "--target-directory", PROJ, PROJ + "/a"], [src()], PROJ
+        ).decision
+        == "allow"
+    )
     # Destination index is found regardless of where the -t flag sits.
-    assert main.evaluate_project_file_op(["mv", PROJ + "/a", "-t", PROJ], [src()], PROJ).decision == "allow"
+    assert (
+        main.evaluate_project_file_op(["mv", PROJ + "/a", "-t", PROJ], [src()], PROJ).decision
+        == "allow"
+    )
     # But moving the project root as a -t SOURCE is still a root removal.
-    assert main.evaluate_project_file_op(["mv", "-t", PROJ + "/sub", PROJ], [src()], PROJ).decision == "deny"
+    assert (
+        main.evaluate_project_file_op(["mv", "-t", PROJ + "/sub", PROJ], [src()], PROJ).decision
+        == "deny"
+    )
 
 
 def test_resolve_path_unit(monkeypatch):
@@ -1532,7 +1629,12 @@ def test_resolve_path_unit(monkeypatch):
 def test_extract_path_args_resolves_relative(monkeypatch):
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/work")
     assert main.extract_path_args(["foo", "-flag", "./x", "..", ".", "/abs", "~/y"]) == [
-        "/work/foo", "/work/x", "/", "/work", "/abs", HOME + "/y",
+        "/work/foo",
+        "/work/x",
+        "/",
+        "/work",
+        "/abs",
+        HOME + "/y",
     ]
 
 
@@ -1622,7 +1724,12 @@ def test_io_path_file_url_resolved_and_checked(monkeypatch):
 def test_io_path_file_url_forms_and_encoding(monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     deny = {"Read": ["^/etc/shadow$"]}
-    for url in ("file://localhost/etc/shadow", "file:/etc/shadow", "file:///etc/sha%64ow", "FILE:///etc/shadow"):
+    for url in (
+        "file://localhost/etc/shadow",
+        "file:/etc/shadow",
+        "file:///etc/sha%64ow",
+        "FILE:///etc/shadow",
+    ):
         s = src(allow={"Bash": ["^curl"]}, deny=deny)
         assert ev(f"curl {url}", s).decision == "deny", url
 
@@ -1684,10 +1791,13 @@ def test_git_paths_tracked(tmp_path):
     (repo / "ignored.txt").write_text("x")
     (repo / "sub").mkdir()
     (repo / "sub" / "inner.txt").write_text("x")
-    subprocess.run(["git", "add", "tracked.txt", "café.txt", ".gitignore", "sub"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "add", "tracked.txt", "café.txt", ".gitignore", "sub"], cwd=repo, check=True
+    )
     subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init"],
-        cwd=repo, check=True,
+        cwd=repo,
+        check=True,
     )
     (repo / "untracked.txt").write_text("x")
     empty = repo / "empty"
@@ -1735,7 +1845,9 @@ def test_self_protection_matches():
 
 def test_self_protection_non_matches():
     assert main.edits_protected_file("Edit", f"{HOME}/.claude/settings.json.bak") is False
-    assert main.edits_protected_file("Edit", f"{HOME}/.claude/agent-templates/settings.json") is False
+    assert (
+        main.edits_protected_file("Edit", f"{HOME}/.claude/agent-templates/settings.json") is False
+    )
 
 
 def test_self_protection_allow_to_ask():
@@ -1770,9 +1882,7 @@ def test_bash_edits_protected_file_outputs_only():
     # The Bash guard distinguishes writes from mere mentions: only output
     # operands and write-redirect targets trigger the self-protection ask.
     assert (
-        main.bash_edits_protected_file(
-            "git", ["git", "diff", "--", ".claude/permissions.json"], []
-        )
+        main.bash_edits_protected_file("git", ["git", "diff", "--", ".claude/permissions.json"], [])
         is False
     )
     assert (
@@ -1787,12 +1897,7 @@ def test_bash_edits_protected_file_outputs_only():
         )
         is True
     )
-    assert (
-        main.bash_edits_protected_file(
-            "cp", ["cp", "a", ".claude/permissions.json"], []
-        )
-        is True
-    )
+    assert main.bash_edits_protected_file("cp", ["cp", "a", ".claude/permissions.json"], []) is True
 
 
 def test_bash_edits_protected_file_reference_writers():
@@ -1805,21 +1910,14 @@ def test_bash_edits_protected_file_reference_writers():
         is True
     )
     assert (
-        main.bash_edits_protected_file(
-            "git", ["git", "restore", ".claude/settings.local.json"], []
-        )
+        main.bash_edits_protected_file("git", ["git", "restore", ".claude/settings.local.json"], [])
         is True
     )
     assert (
-        main.bash_edits_protected_file(
-            "touch", ["touch", ".claude/permissions.json"], []
-        )
-        is True
+        main.bash_edits_protected_file("touch", ["touch", ".claude/permissions.json"], []) is True
     )
     assert (
-        main.bash_edits_protected_file(
-            "patch", ["patch", "-p1", ".claude/permissions.json"], []
-        )
+        main.bash_edits_protected_file("patch", ["patch", "-p1", ".claude/permissions.json"], [])
         is True
     )
     assert (
@@ -1836,9 +1934,7 @@ def test_bash_edits_protected_file_reference_writers():
         is False
     )
     assert (
-        main.bash_edits_protected_file(
-            "git", ["git", "diff", "--", ".claude/permissions.json"], []
-        )
+        main.bash_edits_protected_file("git", ["git", "diff", "--", ".claude/permissions.json"], [])
         is False
     )
 
@@ -1853,15 +1949,11 @@ def test_bash_edits_protected_file_extended_writers():
         is True
     )
     assert (
-        main.bash_edits_protected_file(
-            "tar", ["tar", "-cf", ".claude/permissions.json", "in"], []
-        )
+        main.bash_edits_protected_file("tar", ["tar", "-cf", ".claude/permissions.json", "in"], [])
         is True
     )
     assert (
-        main.bash_edits_protected_file(
-            "git", ["git", "diff", "--", ".claude/permissions.json"], []
-        )
+        main.bash_edits_protected_file("git", ["git", "diff", "--", ".claude/permissions.json"], [])
         is False
     )
 
@@ -1873,9 +1965,7 @@ def test_bash_protected_reference_writer_asks(monkeypatch):
     s = src(allow={"Bash": ["^git checkout", "^touch", "^perl -pi"]})
     assert ev("git checkout -- .claude/permissions.json", s).decision == "ask"
     assert ev("touch .claude/settings.json", s).decision == "ask"
-    assert (
-        ev("perl -pi -e 's/a/b/' .claude/permissions.json", s).decision == "ask"
-    )
+    assert ev("perl -pi -e 's/a/b/' .claude/permissions.json", s).decision == "ask"
     # A read-only mention remains allowed.
     s = src(allow={"Bash": ["^git diff"]})
     assert ev("git diff -- .claude/permissions.json", s).decision == "allow"
@@ -2002,10 +2092,7 @@ def test_has_unsafe_read_flag():
     assert main._has_unsafe_read_flag("sort", ["sort", "--out=out", "in"]) is True
     # `--` consumed as `-e`'s value is not the end-of-options marker; `--pre` after
     # it is still an option.
-    assert (
-        main._has_unsafe_read_flag("rg", ["rg", "-e", "--", "--pre", "CMD", "x", "f"])
-        is True
-    )
+    assert main._has_unsafe_read_flag("rg", ["rg", "-e", "--", "--pre", "CMD", "x", "f"]) is True
     assert main._has_unsafe_read_flag("less", ["less", "-o", "log", "f"]) is True
     assert main._has_unsafe_read_flag("less", ["less", "-O", "log", "f"]) is True
     assert main._has_unsafe_read_flag("less", ["less", "--log-file", "log", "f"]) is True
@@ -2038,7 +2125,8 @@ def test_source_higher_wins():
 def test_expand_grouped_keys():
     # Deprecated mutating aliases collapse into `Edit`.
     assert main.expand_grouped_keys({"Read|Write": ["p"]}) == {
-        "Read": ["p"], "Edit": ["p"],
+        "Read": ["p"],
+        "Edit": ["p"],
     }
     assert main.expand_grouped_keys({"MultiEdit": ["p"]}) == {"Edit": ["p"]}
     assert main.expand_grouped_keys({"NotebookEdit": ["p"]}) == {"Edit": ["p"]}
@@ -2125,7 +2213,10 @@ def test_web_fetch_wget_stdout_allow():
 
 
 def test_web_fetch_curl_allow():
-    assert ev("curl https://anthropic.com/docs", src(allow={"WebFetch": [ANTHROPIC]})).decision == "allow"
+    assert (
+        ev("curl https://anthropic.com/docs", src(allow={"WebFetch": [ANTHROPIC]})).decision
+        == "allow"
+    )
 
 
 def test_web_fetch_no_url_ask():
@@ -2218,8 +2309,12 @@ def test_default_file_allow_config_dir_plans_write(monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     for tool in ("Write", "Edit", "NotebookEdit"):
-        assert main._eval_non_bash([], tool, HOME + "/.claude/plans/plan.md").decision == "allow", tool
-        assert main._eval_non_bash([], tool, HOME + "/.claude/plans/sub/foo.md").decision == "allow", tool
+        assert main._eval_non_bash([], tool, HOME + "/.claude/plans/plan.md").decision == "allow", (
+            tool
+        )
+        assert (
+            main._eval_non_bash([], tool, HOME + "/.claude/plans/sub/foo.md").decision == "allow"
+        ), tool
 
 
 def test_default_file_allow_config_dir_write_asks(monkeypatch):
@@ -2228,9 +2323,13 @@ def test_default_file_allow_config_dir_write_asks(monkeypatch):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     for tool in ("Write", "Edit", "NotebookEdit"):
-        assert main._eval_non_bash([], tool, HOME + "/.claude/settings.json").decision == "ask", tool
+        assert main._eval_non_bash([], tool, HOME + "/.claude/settings.json").decision == "ask", (
+            tool
+        )
         assert main._eval_non_bash([], tool, HOME + "/.claude/notes.md").decision == "ask", tool
-        assert main._eval_non_bash([], tool, HOME + "/.claude/plans/plan.txt").decision == "ask", tool
+        assert main._eval_non_bash([], tool, HOME + "/.claude/plans/plan.txt").decision == "ask", (
+            tool
+        )
 
 
 def test_default_file_allow_config_dir_override(monkeypatch):
@@ -2252,7 +2351,9 @@ def test_default_file_allow_project_tracked(monkeypatch):
     for tool in ("Read", "Edit", "Write", "NotebookEdit"):
         assert main._eval_non_bash([], tool, "/work/proj/src/app.ts").decision == "allow", tool
         assert main._eval_non_bash([], tool, "/work/proj/README.md").decision == "allow", tool
-        assert main._eval_non_bash([], tool, "/work/proj/.claude/CLAUDE.md").decision == "allow", tool
+        assert main._eval_non_bash([], tool, "/work/proj/.claude/CLAUDE.md").decision == "allow", (
+            tool
+        )
 
 
 def test_default_file_allow_project_untracked_existing(monkeypatch):
@@ -2285,7 +2386,9 @@ def test_default_file_allow_backup_files(monkeypatch):
     monkeypatch.setattr(main, "_git_paths_tracked", lambda project_dir, paths: False)
     for tool in ("Read", "Edit", "Write", "NotebookEdit"):
         assert main._eval_non_bash([], tool, "/work/proj/~notes.md").decision == "allow", tool
-        assert main._eval_non_bash([], tool, "/work/proj/sub/~my-file.txt").decision == "allow", tool
+        assert main._eval_non_bash([], tool, "/work/proj/sub/~my-file.txt").decision == "allow", (
+            tool
+        )
     # other `~`-prefixed extensions fall through to the git-tracked gate.
     assert main._eval_non_bash([], "Edit", "/work/proj/~backup.bak").decision == "ask"
     assert main._eval_non_bash([], "Edit", "/work/proj/~script.py").decision == "ask"
@@ -2387,19 +2490,31 @@ def test_e2e_sed_allow(capsys, global_sources):
 
 
 def test_e2e_awk_allow(capsys, global_sources):
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "awk '{print $1}' f"}) == "allow"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "awk '{print $1}' f"})
+        == "allow"
+    )
 
 
 def test_e2e_awk_system_ask(capsys, global_sources):
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "awk 'BEGIN{system(\"id\")}'"}) == "ask"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "awk 'BEGIN{system(\"id\")}'"})
+        == "ask"
+    )
 
 
 def test_e2e_awk_redirect_ask(capsys, global_sources):
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "awk '{print $1 > \"out\"}'"}) == "ask"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "awk '{print $1 > \"out\"}'"})
+        == "ask"
+    )
 
 
 def test_e2e_gawk_inplace_ask(capsys, global_sources):
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "gawk -i inplace '{print}' f"}) == "ask"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "gawk -i inplace '{print}' f"})
+        == "ask"
+    )
 
 
 def test_e2e_gawk_print_allow(capsys, global_sources):
@@ -2413,7 +2528,12 @@ def test_e2e_curl_ask(capsys, global_sources):
 def test_e2e_curl_webfetch_allowed(capsys, global_sources):
     # anthropic.com is WebFetch-allowed in the global policy, so a plain curl
     # fetch of it is auto-allowed despite the blanket curl ask rule.
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "curl https://anthropic.com/docs"}) == "allow"
+    assert (
+        decide_decision(
+            capsys, global_sources, "Bash", {"command": "curl https://anthropic.com/docs"}
+        )
+        == "allow"
+    )
 
 
 def test_e2e_uv_run_sync_ask(capsys, global_sources):
@@ -2425,32 +2545,44 @@ def test_e2e_uv_run_sync_ask(capsys, global_sources):
 def test_e2e_uv_install_deny(capsys, global_sources):
     # the remaining `uv` subcommands stay deny-listed.
     assert decide_decision(capsys, global_sources, "Bash", {"command": "uv add requests"}) == "deny"
-    assert decide_decision(capsys, global_sources, "Bash", {"command": "uv pip install requests"}) == "deny"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "uv pip install requests"})
+        == "deny"
+    )
 
 
 def test_e2e_for_ssh_glob_deny(capsys, global_sources):
-    assert decide_decision(
-        capsys, global_sources, "Bash", {"command": "for f in ~/.ssh/*; do cat $f; done"}
-    ) == "deny"
+    assert (
+        decide_decision(
+            capsys, global_sources, "Bash", {"command": "for f in ~/.ssh/*; do cat $f; done"}
+        )
+        == "deny"
+    )
 
 
 def test_e2e_diff_procsub_allow(capsys, global_sources):
     # `<(...)` bodies are recursed into: `tr` + `/tmp/` reads are safe, so the
     # whole `diff` is auto-allowed (was ask before process-substitution recursion).
-    assert decide_decision(
-        capsys, global_sources, "Bash",
-        {
-            "command": "diff <(tr -s '[:space:]' ' ' < /tmp/md_body.txt) "
-            "<(tr -s '[:space:]' ' ' < /tmp/ch001.txt)"
-        },
-    ) == "allow"
+    assert (
+        decide_decision(
+            capsys,
+            global_sources,
+            "Bash",
+            {
+                "command": "diff <(tr -s '[:space:]' ' ' < /tmp/md_body.txt) "
+                "<(tr -s '[:space:]' ' ' < /tmp/ch001.txt)"
+            },
+        )
+        == "allow"
+    )
 
 
 def test_e2e_diff_procsub_deny(capsys, global_sources):
     # a protected read inside a `<(...)` body still denies the whole command.
-    assert decide_decision(
-        capsys, global_sources, "Bash", {"command": "diff <(cat ~/.ssh/id_rsa)"}
-    ) == "deny"
+    assert (
+        decide_decision(capsys, global_sources, "Bash", {"command": "diff <(cat ~/.ssh/id_rsa)"})
+        == "deny"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2458,10 +2590,7 @@ def test_e2e_diff_procsub_deny(capsys, global_sources):
 # ---------------------------------------------------------------------------
 
 TEMPLATE = (
-    Path(__file__).resolve().parents[4]
-    / "agent-templates"
-    / "claude-global"
-    / "permissions.json"
+    Path(__file__).resolve().parents[5] / "agent-templates" / "claude-global" / "permissions.json"
 )
 
 
@@ -2492,9 +2621,10 @@ def test_template_project_claude_read_allow(capsys, template_sources, in_project
         ".claude/scripts/utils.py",
         ".claude/references/frontmatter-fields.md",
     ):
-        assert decide_decision(
-            capsys, template_sources, "Read", {"file_path": f"{PROJ}/{path}"}
-        ) == "allow", path
+        assert (
+            decide_decision(capsys, template_sources, "Read", {"file_path": f"{PROJ}/{path}"})
+            == "allow"
+        ), path
 
 
 def test_template_project_claude_mutation_allow(capsys, template_sources, in_project):
@@ -2504,40 +2634,48 @@ def test_template_project_claude_mutation_allow(capsys, template_sources, in_pro
             ".claude/agents/historian.md",
             ".claude/references/frontmatter-fields.md",
         ):
-            assert decide_decision(
-                capsys, template_sources, tool, {"file_path": f"{PROJ}/{path}"}
-            ) == "allow", (tool, path)
+            assert (
+                decide_decision(capsys, template_sources, tool, {"file_path": f"{PROJ}/{path}"})
+                == "allow"
+            ), (tool, path)
 
 
-def test_template_project_non_md_uses_default(
-    capsys, template_sources, in_project, monkeypatch
-):
+def test_template_project_non_md_uses_default(capsys, template_sources, in_project, monkeypatch):
     # Non-`.md` under the project has no allow rule, so it lands on the hook
     # default (`_default_file_allow`): an existing untracked file asks — the
     # fixture stubs the git-tracked check to False — while `Edit` of a path
     # that doesn't exist yet is a pure create and is allowed.
     monkeypatch.setattr(os.path, "exists", lambda p: True)
     for path in (".claude/scripts/utils.py", ".claude/references/x.yaml"):
-        assert decide_decision(
-            capsys, template_sources, "Edit", {"file_path": f"{PROJ}/{path}"}
-        ) == "ask", path
+        assert (
+            decide_decision(capsys, template_sources, "Edit", {"file_path": f"{PROJ}/{path}"})
+            == "ask"
+        ), path
     monkeypatch.setattr(os.path, "exists", lambda p: False)
-    assert decide_decision(
-        capsys,
-        template_sources,
-        "Edit",
-        {"file_path": f"{PROJ}/.claude/scripts/new-script.py"},
-    ) == "allow"
+    assert (
+        decide_decision(
+            capsys,
+            template_sources,
+            "Edit",
+            {"file_path": f"{PROJ}/.claude/scripts/new-script.py"},
+        )
+        == "allow"
+    )
 
 
 def test_template_project_claude_bash_read_allow(capsys, template_sources, in_project):
     # The reported case: reading a subagent spec with `sed`, stderr dropped.
-    assert decide_decision(
-        capsys,
-        template_sources,
-        "Bash",
-        {"command": "sed -n '/Mandatory File Loads/,/^## /p' .claude/agents/historian.md 2>/dev/null"},
-    ) == "allow"
+    assert (
+        decide_decision(
+            capsys,
+            template_sources,
+            "Bash",
+            {
+                "command": "sed -n '/Mandatory File Loads/,/^## /p' .claude/agents/historian.md 2>/dev/null"
+            },
+        )
+        == "allow"
+    )
 
 
 def test_template_project_claude_self_protection_asks(
@@ -2554,9 +2692,12 @@ def test_template_project_claude_self_protection_asks(
         "permissions.json",
         "permissions.local.json",
     ):
-        assert decide_decision(
-            capsys, template_sources, "Edit", {"file_path": f"{PROJ}/.claude/{name}"}
-        ) == "ask", name
+        assert (
+            decide_decision(
+                capsys, template_sources, "Edit", {"file_path": f"{PROJ}/.claude/{name}"}
+            )
+            == "ask"
+        ), name
 
 
 def test_template_project_claude_env_denied(capsys, template_sources, in_project):
@@ -2564,23 +2705,28 @@ def test_template_project_claude_env_denied(capsys, template_sources, in_project
     # the `ask` bucket has no mutating entries and its `.env` rules are
     # `Read`-only — so these land on the deny rule (`/?\.env[^/]*$`).
     for path in (".claude/.env", ".claude/nested/.env.local"):
-        assert decide_decision(
-            capsys, template_sources, "Edit", {"file_path": f"{PROJ}/{path}"}
-        ) == "deny", path
+        assert (
+            decide_decision(capsys, template_sources, "Edit", {"file_path": f"{PROJ}/{path}"})
+            == "deny"
+        ), path
 
 
 def test_template_global_conf_dir_mutation(capsys, template_sources, in_project):
     # `{global-conf-dir}/.+\.md$` allow-lists `.md` edits in the global config
     # dir — wider than the hook default, which allows only `plans/*.md` there.
-    assert decide_decision(
-        capsys, template_sources, "Edit", {"file_path": f"{HOME}/.claude/notes.md"}
-    ) == "allow"
+    assert (
+        decide_decision(capsys, template_sources, "Edit", {"file_path": f"{HOME}/.claude/notes.md"})
+        == "allow"
+    )
     # Non-`.md` in the config dir still asks (default; the settings files also
     # hit the self-protection guard).
     for name in ("settings.json", "notes.txt", "todos.yaml"):
-        assert decide_decision(
-            capsys, template_sources, "Edit", {"file_path": f"{HOME}/.claude/{name}"}
-        ) == "ask", name
+        assert (
+            decide_decision(
+                capsys, template_sources, "Edit", {"file_path": f"{HOME}/.claude/{name}"}
+            )
+            == "ask"
+        ), name
 
 
 def test_template_global_settings_read_asks(capsys, template_sources, in_project):
@@ -2590,23 +2736,28 @@ def test_template_global_settings_read_asks(capsys, template_sources, in_project
     # `allow` first, and without that carve-out the broad `^{global-conf-dir}/`
     # allow would swallow the ask.
     for name in ("settings.json", "settings.local.json", "settings.json.bak"):
-        assert decide_decision(
-            capsys, template_sources, "Read", {"file_path": f"{HOME}/.claude/{name}"}
-        ) == "ask", name
+        assert (
+            decide_decision(
+                capsys, template_sources, "Read", {"file_path": f"{HOME}/.claude/{name}"}
+            )
+            == "ask"
+        ), name
     # `.env` reads prompt too, wherever they sit under either dir; writing one
     # stays denied (test above).
     for path in (f"{HOME}/.claude/.env", f"{PROJ}/.claude/.env", f"{PROJ}/.env"):
-        assert decide_decision(
-            capsys, template_sources, "Read", {"file_path": path}
-        ) == "ask", path
+        assert decide_decision(capsys, template_sources, "Read", {"file_path": path}) == "ask", path
     # Reads elsewhere under the config dir stay allowed, and only the config dir
     # is guarded — a project's own settings file is not.
-    assert decide_decision(
-        capsys, template_sources, "Read", {"file_path": f"{HOME}/.claude/notes.md"}
-    ) == "allow"
-    assert decide_decision(
-        capsys, template_sources, "Read", {"file_path": f"{PROJ}/.claude/settings.json"}
-    ) == "allow"
+    assert (
+        decide_decision(capsys, template_sources, "Read", {"file_path": f"{HOME}/.claude/notes.md"})
+        == "allow"
+    )
+    assert (
+        decide_decision(
+            capsys, template_sources, "Read", {"file_path": f"{PROJ}/.claude/settings.json"}
+        )
+        == "allow"
+    )
 
 
 def test_template_global_settings_bash_read_asks(capsys, template_sources, in_project):
@@ -2618,6 +2769,4 @@ def test_template_global_settings_bash_read_asks(capsys, template_sources, in_pr
         f"cat {HOME}/.claude/settings.json",
         f"jq -r '.enabledPlugins | keys' {HOME}/.claude/settings.json",
     ):
-        assert decide_decision(
-            capsys, template_sources, "Bash", {"command": cmd}
-        ) == "ask", cmd
+        assert decide_decision(capsys, template_sources, "Bash", {"command": cmd}) == "ask", cmd

@@ -31,7 +31,17 @@ STATUSLINE_CMD = "uv run --no-sync --project {dir} statusline"
 
 
 def main() -> int:
-    project_dir = Path(__file__).resolve().parent
+    # The statusline is a console script of the repository's root uv project.
+    # For plugins/statusline/statusline/install-statusline.py, parents[3] is the
+    # checkout root; a marketplace copy has no root project beside it.
+    project_dir = Path(__file__).resolve().parents[3]
+    if not (project_dir / "pyproject.toml").is_file():
+        print(
+            f"error: {project_dir} has no pyproject.toml; run this installer "
+            "from the repository checkout, not a marketplace-cached copy",
+            file=sys.stderr,
+        )
+        return 1
 
     # Provision the venv so the wired --no-sync command works.
     try:

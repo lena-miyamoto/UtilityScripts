@@ -13,29 +13,29 @@ wheels = [
 
 [[package]]
 name = "iniconfig"
-version = "2.3.0"
+version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/72/34/14ca021ce8e5dfedc35312d08ba8bf51fdd999c576889fc2c24cb97f4f10/iniconfig-2.3.0.tar.gz", hash = "sha256:c76315c77db068650d49c5b56314774a7804df16fee4402c1f19d6d15d8c4730", size = 20503, upload-time = "2025-10-18T21:55:43.219Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/e1/2069291243c926a2ff1cd706c7f3eeb9b62144bf60f77c9fb9ff2fb26bd3/iniconfig-2.3.1.tar.gz", hash = "sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960", size = 21209, upload-time = "2026-10-06T22:48:38.076Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/b1/3846dd7f199d53cb17f49cba7e651e9ce294d8497c8c150530ed11865bb8/iniconfig-2.3.0-py3-none-any.whl", hash = "sha256:f631c04d2c48c52b84d0d0549c99ff3859c98df65b3101406327ecc7d53fbf12", size = 7484, upload-time = "2025-10-18T21:55:41.639Z" },
+    { url = "https://files.pythonhosted.org/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7", size = 7552, upload-time = "2026-10-06T22:48:36.959Z" },
 ]
 
 [[package]]
 name = "packaging"
-version = "26.3"
+version = "26.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7d/fa/3944b40b07da9ce895c0e6303a5ab7d53da063554f534556b134a54d6093/packaging-26.3.tar.gz", hash = "sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79", size = 313412, upload-time = "2026-08-04T18:15:28.737Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a", size = 355877, upload-time = "2026-11-23T21:44:11.152Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl", hash = "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c", size = 129956, upload-time = "2026-08-04T18:15:27.159Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2", size = 140049, upload-time = "2026-11-23T21:44:09.531Z" },
 ]
 
 [[package]]
 name = "pluggy"
-version = "1.6.0"
+version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f9/e2/3e91f31a7d2b083fe6ef3fa267035b518369d9511ffab804f839851d2779/pluggy-1.6.0.tar.gz", hash = "sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3", size = 69412, upload-time = "2025-05-15T12:30:07.975Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/db/7fc19e6f2dc92a966727031389fc2e08b558f0f25eb7403c1119ad4713cd/pluggy-1.7.0.tar.gz", hash = "sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8", size = 123304, upload-time = "2026-10-15T09:50:58.343Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/20/4d324d65cc6d9205fabedc306948156824eb9f0ee1633355a8f7ec5c66bf/pluggy-1.6.0-py3-none-any.whl", hash = "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746", size = 20538, upload-time = "2025-05-15T12:30:06.134Z" },
+    { url = "https://files.pythonhosted.org/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl", hash = "sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec", size = 27082, upload-time = "2026-10-15T09:50:56.808Z" },
 ]
 
 [[package]]
@@ -49,7 +49,7 @@ wheels = [
 
 [[package]]
 name = "pytest"
-version = "9.1.1"
+version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
@@ -58,26 +58,26 @@ dependencies = [
     { name = "pluggy" },
     { name = "pygments" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/47/b9efed96c114afcfa3c9d3fe98a76a1d14c74a9e266d397cf6eb64be5e01/pytest-9.1.1.tar.gz", hash = "sha256:1088fbde8f2b49d95a549a195707afa7a76a3ce9bcadc26b6d71f0ffda5fe313", size = 1636369, upload-time = "2026-06-19T10:58:32.857Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/42/bb4641652e58dedeac2ec51abc1f8cae4fee4ec63899a0999016229a0f2a/pytest-9.2.0.tar.gz", hash = "sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b", size = 1797555, upload-time = "2026-10-27T21:30:20.728Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/25/1de2678b631f5a49215c6c96fff41ba892b0a34df68d6d80292b1b48aa7f/pytest-9.1.1-py3-none-any.whl", hash = "sha256:37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c", size = 386536, upload-time = "2026-06-19T10:58:31.347Z" },
+    { url = "https://files.pythonhosted.org/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl", hash = "sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588", size = 411776, upload-time = "2026-10-27T21:30:19.131Z" },
 ]
 
 [[package]]
 name = "rable"
-version = "0.2.1"
+version = "0.2.2"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/55/4e2e9ef64f82a35331d7f8dcc1c6def44b791ec78b5df4898187d9b21fc7/rable-0.2.1-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:728b9529cc1e1075250666bf5df57f09e00810eff17d9f772f745b518f2a72d2", size = 373639, upload-time = "2026-06-20T08:11:14.249Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/4d/9a57783b6b975c1ce7649897abdf3427527fa94338f7d97512c0175ff9fb/rable-0.2.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c56249c4c08b46340aabe6ef7b0793407289271da0ba47550330431ebbf338fa", size = 359197, upload-time = "2026-06-20T08:11:15.774Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/78/b3099842482ac22e0f6585c2b6db75636ce46a7345fd0fc6771808f0f601/rable-0.2.1-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:a3fe908e8890df8a1157d17339961df169905bba7c3c56eb3d9123b93227cf10", size = 398016, upload-time = "2026-06-20T08:11:17.106Z" },
-    { url = "https://files.pythonhosted.org/packages/d2/ab/01f934c98d4855918e6b5b94ece1821422ff1bc960180e7b5248c597c8d3/rable-0.2.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:86cd8edd2304e069a0520956830f9ecb242d36e3ef2002bccf32fd3a515ea5b1", size = 403565, upload-time = "2026-06-20T08:11:18.521Z" },
-    { url = "https://files.pythonhosted.org/packages/75/b8/93998402778fe9313a2781fba59f2d639cfb7cc25b92aba3e33d4b7c376b/rable-0.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:4a77b6856b58086991b3958806981a22b9931444df4098c2a502b4bf14d2617d", size = 258122, upload-time = "2026-06-20T08:11:19.881Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/60/fa2a00e20fba86e9dd6f5a768bf61d9644e1a6ed0cc74990b0b09ca7cdfb/rable-0.2.2-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:9270661c1b22e8dbc7a3e1864de4fdf58d965823c9c16f9fc915546c13d44cdf", size = 376839, upload-time = "2026-10-28T10:34:34.442Z" },
+    { url = "https://files.pythonhosted.org/packages/60/60/a693a9cc9e6d3dc79fbdd9b9c7074226b231852f00806e5fa85f5c4831d7/rable-0.2.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:f3e7af446dd94e87eac6ef93c46aca957f0662443a4eb88fa5fb7e58d8d7979d", size = 362134, upload-time = "2026-10-28T10:34:35.943Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/87/2612530bc0458c2867f330c23f4b2c45b7445cbcd9da2644c3719bfd8aca/rable-0.2.2-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:111f8015264685c821659af7122dbe6d307ef156111574d63ad8b90f5d86776f", size = 401911, upload-time = "2026-10-28T10:34:37.2Z" },
+    { url = "https://files.pythonhosted.org/packages/60/3e/914a185ccb48d7ab288d697dbcbdfc2621d7e309a55c16b574c0856081d0/rable-0.2.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:164cf6b90e6d5b331cf9bdf46dbfcaf0c3ece4676773b99ba9018c0e1fdcd5bd", size = 407857, upload-time = "2026-10-28T10:34:38.715Z" },
+    { url = "https://files.pythonhosted.org/packages/59/63/5912b0973b635c4aa1aa0ac2a7a5d986f7a692c89ba3d4f3f20ea66124d4/rable-0.2.2-cp313-cp313-win_amd64.whl", hash = "sha256:11c612ae36606a78713647f2dcc7d8f81b56129860a61a03924f2ac16193e014", size = 261752, upload-time = "2026-10-28T10:34:39.953Z" },
 ]
 
 [[package]]
 name = "tool-permissions"
-version = "0.11.1"
+version = "0.11.5"
 source = { editable = "." }
 dependencies = [
     { name = "rable" },
@@ -89,7 +89,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "rable", specifier = ">=0.2.1" }]
+requires-dist = [{ name = "rable", specifier = ">=0.2.2" }]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.3" }]
+dev = [{ name = "pytest", specifier = ">=9.2.0" }]

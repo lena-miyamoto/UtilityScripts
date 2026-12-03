@@ -1,7 +1,33 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import utils
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _import_from(relative_dir):
+    """Prepend a plugin's source directory so its module can be imported."""
+    directory = str(REPO_ROOT / relative_dir)
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+
+
+def statusline():
+    """Run the statusline plugin's main bar (the root project's console script)."""
+    _import_from("plugins/statusline/statusline")
+    from statusline import main
+
+    return main()
+
+
+def csv_tool():
+    """Run the csv-tool plugin's CLI (the root project's console script)."""
+    _import_from("plugins/dev-utils/skills/csv-tool/scripts")
+    from csvtool import main
+
+    return main()
 
 
 def lint_md():
@@ -47,14 +73,14 @@ def test():
         )
         return 1
 
-    args = sys.argv[1:] or [".claude/scripts", "-v"]
+    args = sys.argv[1:] or ["tests", "-v"]
     return pytest_main(args)
 
 
 def lint():
     """Run ruff check and ruff format --check on repo Python code.
 
-    Targets .claude/scripts by default.  Pass --fix to apply
+    Targets .claude/scripts and tests by default.  Pass --fix to apply
     safe autofixes before checking, or pass explicit paths to override
     the defaults.
     """
@@ -63,7 +89,7 @@ def lint():
     if fix_mode:
         args = [a for a in args if a != "--fix"]
 
-    targets = [a for a in args if not a.startswith("-")] or [".claude/scripts"]
+    targets = [a for a in args if not a.startswith("-")] or [".claude/scripts", "tests"]
 
     if fix_mode:
         subprocess.run(["ruff", "check", "--fix", *targets], check=False)
@@ -77,9 +103,9 @@ def lint():
 def format():
     """Format repo Python code with ruff format.
 
-    Targets .claude/scripts by default; pass paths to override.
+    Targets .claude/scripts and tests by default; pass paths to override.
     """
     args = sys.argv[1:]
     flags = [a for a in args if a.startswith("-")]
-    targets = [a for a in args if not a.startswith("-")] or [".claude/scripts"]
+    targets = [a for a in args if not a.startswith("-")] or [".claude/scripts", "tests"]
     return subprocess.run(["ruff", "format", *flags, *targets], check=False).returncode

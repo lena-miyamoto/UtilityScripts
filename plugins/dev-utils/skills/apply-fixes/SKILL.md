@@ -101,11 +101,12 @@ the subtree is.
      it did not.
    - `*.sh` and shebang scripts → run `bash -n <path>`; run `shellcheck <path>` when
      `command -v shellcheck` succeeds.
-   - `*.py` in a uv project → run the repo wrapper `.claude/scripts/bwrap-pytest.sh -C <project-dir>`
-     when `bwrap` is on PATH (`command -v bwrap`), else `uv run --project <project-dir> pytest`, in
-     the read-only sandbox; execute the wrapper directly. Run the project's configured linter
-     read-only. Root scripts have no project tests but the repo-wide `[tool.ruff]` applies: `uv run
-     ruff check <file>` read-only; re-read the edited region.
+   - `*.py` in a uv project → run the repo wrapper `.claude/scripts/bwrap-pytest.sh` when `bwrap` is
+     on PATH (`command -v bwrap`), else `uv run test` from the repo root; execute the wrapper
+     directly — only the wrapper runs in the read-only, network-isolated sandbox. All Python tests
+     live under `tests/`. Run the project's configured linter read-only. Standalone scripts have no
+     project tests but the repo-wide `[tool.ruff]` applies: `uv run ruff check <file>` read-only;
+     re-read the edited region.
    - Plugin manifests → re-check every version field the plugin carries matches.
 8. Staging: edits to files the review scope already staged leave the index stale. When the scope was
    staged, report every file where index and worktree differ (`MM` in `git status --short`) and the

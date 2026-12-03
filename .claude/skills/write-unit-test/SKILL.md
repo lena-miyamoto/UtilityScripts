@@ -14,20 +14,26 @@ Source of truth for writing pytest tests in this repo.
 
 ## Repo layout
 
-Four uv projects, each with its own `.venv` and test command:
+One root uv project collects every Python test; tests live under `tests/`, mirroring
+the source tree:
 
-- Root — `.claude/scripts/` (`entrypoints.py`, `utils.py`), `test_cli.py`. Entry point
-  `uv run test` → `pytest .claude/scripts`.
-- `plugins/dev-utils/skills/csv-tool/scripts/` — `csv-util.py`, `test_csvtool.py`.
-- `plugins/statusline/statusline/` — `statusline.py`, `shared.py`,
-  `install-statusline.py`; `test-statusline.py`. Subagent rows are the plugin's
-  TypeScript `hooks/register.ts` (`AgentRow` hook), not part of this Python
-  project.
-- `plugins/tool-permissions/hooks/tool-permissions/` — `main.py`, `test_main.py`.
+- Root — `.claude/scripts/` (`entrypoints.py`, `utils.py`). Entry point `uv run test` →
+  `pytest tests`.
+- `tests/test_cli.py` — the root CLI stack.
+- `tests/plugins/statusline/statusline/test-statusline.py` — `statusline.py`,
+  `shared.py`, `install-statusline.py`. Subagent rows are the plugin's TypeScript
+  `hooks/register.ts` (`AgentRow` hook), not part of this Python project.
+- `tests/plugins/dev-utils/skills/csv-tool/scripts/test_csvtool.py` — `csv-util.py`.
+- `tests/plugins/tool-permissions/hooks/tool-permissions/test_main.py` — `main.py`.
+
+Project ownership (which `pyproject.toml` covers which file) is defined in
+`plugins/dev-utils/references/python-review.md` → Repo shape. The statusline is a
+console script of the root project, and the tool-permissions hook keeps its own
+`pyproject.toml` and `.venv` to run the hook.
 
 ## When to Use
 
-- Adding a test or refactoring one in any of the four projects.
+- Adding a test or refactoring one in any of these suites.
 
 ## Contract
 
@@ -52,28 +58,28 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 
 ## Repo conventions
 
-- Root tests import `entrypoints` and `utils` directly (the editable install exposes
-  `.claude/scripts`). Plugins import their own module: `import main`, `import statusline`.
+- Tests import the module under test directly: the editable install exposes
+  `.claude/scripts`, and the root `pyproject.toml` `pythonpath` adds each plugin source
+  directory (`import main`, `import statusline`, `import csvtool`).
 - Hyphenated scripts are not importable by name. Load them with
   `importlib.util.spec_from_file_location` when a test must import one.
 - tool-permissions tests build synthetic policy sources with the local `src()`/`ev()`
   helpers, or exercise the real `load_permissions()` against the repo's shipped template
   (`agent-templates/claude-global/permissions.json`) via a temp `CLAUDE_CONFIG_DIR` — never
   the live `~/.claude/permissions.json`.
-- Canonical test command: `.claude/scripts/bwrap-pytest.sh` (root) or
-  `.claude/scripts/bwrap-pytest.sh -C <project-dir>` (plugin). Execute it directly — never
+- Canonical test command: `.claude/scripts/bwrap-pytest.sh`. Execute it directly — never
   through `sh`, `bash`, `uv run`, or another program (it has a working shebang). It runs
-  `uv --offline --no-sync` inside a read-only, network-isolated bubblewrap sandbox. Only
-  when `bwrap` is not on PATH (`command -v bwrap`), fall back to `uv run test` (root) or
-  `uv run pytest` from the plugin dir. Never run bare `pytest` when `bwrap` is available.
+  `uv run --offline --no-sync test` inside a read-only, network-isolated bubblewrap sandbox.
+  Only when `bwrap` is not on PATH (`command -v bwrap`), fall back to `uv run test` from
+  the repo root. Never run bare `pytest` when `bwrap` is available.
 
 ## Procedure
 
 1. Identify the project and the function/behavior to cover.
 2. Find the seam (subprocess, disk, or network) and mock it — unless the binary under test
    is the unit (csv-tool, git-backed `_git_paths_tracked`).
-3. Write the test using `tmp_path`, `monkeypatch`, and the project's import style.
-4. Run the canonical test command for that project.
+3. Write the test under `tests/`, using `tmp_path`, `monkeypatch`, and the import style above.
+4. Run the canonical root test command.
 
 ## Validation
 

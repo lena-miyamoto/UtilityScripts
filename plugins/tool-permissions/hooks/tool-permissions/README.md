@@ -4,7 +4,7 @@ Claude Code `PreToolUse` hook that enforces a regex-based allow/deny/ask policy
 instead of Claude's built-in glob allow-list.
 
 Implemented in Python 3.13+ (requires-python `>=3.13`). Bash parsing is
-delegated to [rable](https://pypi.org/project/rable/) 0.2.1 — a Rust
+delegated to [rable](https://pypi.org/project/rable/) 0.2.2 — a Rust
 reimplementation of the Parable bash parser, bash-5.3-compatible — and the
 hook walks rable's s-expression AST instead of hand-rolled shell splitting.
 
@@ -16,11 +16,13 @@ Policy file: `$CLAUDE_CONFIG_DIR/permissions.json` (schema:
 
 - `main.py` — the hook: rable parsing, AST walker, policy load/match, all decide
   logic.
-- `test_main.py` — pytest suite importing `main`.
-- `pyproject.toml` — uv project; dependency `rable>=0.2.1`, dev dependency
+- `tests/plugins/tool-permissions/hooks/tool-permissions/test_main.py` — pytest
+  suite importing `main` (collected by the repo root project).
+- `pyproject.toml` — uv project; dependency `rable>=0.2.2`, dev dependency
   `pytest`; exposes the `tool-permissions` console script (`main:main`).
 - `uv.lock` — committed lockfile (covered by self-protection, below).
-- `.python-version` — `3.13`.
+- `.python-version` — the `3.13` pin; rable publishes cp313 wheels, so the hook
+  itself needs 3.13 at runtime.
 
 ## Source precedence
 
@@ -321,15 +323,17 @@ Safety properties:
   scope, since `xargs` runs external commands rather than the function.
 
 **Fail-closed.** Unparseable input (`ParseError`/`MatchedPairError`) → **ask**.
-Otherwise the parser is trusted: rable is a full bash parser, and bash refuses
-to execute non-round-tripping input, so a dropped word (e.g. an unclosed-quote
-word) can't be a real-world bypass.
+rable raises `MatchedPairError` for an unclosed quote; main.py maps
+`ParseError`/`MatchedPairError` to `UnparseableCommand` and returns ask,
+echoing the raw source so the word is still visible. Otherwise
+the parser is trusted: rable is a full bash parser, and bash refuses to execute
+non-round-tripping input.
 
-**Empty commands.** A bare `;` (empty command) → **allow** (the legacy splitter
-asked on this). A command node with zero words and no redirects → allow (nothing
-executes: bare `;`, trailing `&&`, stray `then`); zero words **with** redirects
-→ ask (a redirect alone can write). An unknown AST node kind → conservative ask
-with a stderr warning.
+**Empty commands.** A bare `;`, a trailing `&&`, and a bare `;;` fail closed to
+**ask** under rable 0.2.2 (they are no longer parsed as empty commands). A
+command node with zero words and no redirects → allow (nothing executes); zero
+words **with** redirects → ask (a redirect alone can write). An unknown AST node
+kind → conservative ask with a stderr warning.
 
 **Canonical match strings.** A command is matched as its single-space-joined
 canonical words — the unquoted command word followed by the remaining words,
@@ -792,10 +796,10 @@ of how safe the plain arguments look.
   forms are all recognized for those two). Any other value-taking short flag,
   on any command, isn't parsed and falls through to _ask_ — never a silent
   bypass.
-- **Bare flow keywords parse inconsistently under rable 0.2.1.** `do`/`then`/
-  `else`/`elif` (and `;;`) parse as empty commands and are **allowed**; `if`/
-  `while`/`until`/`for`/`done`/`fi`/`esac`/`case` raise `ParseError` and **ask**.
-  A deliberate consequence of the "trust the parser" policy.
+- **Bare flow keywords fail closed under rable 0.2.2.** `do`/`then`/`else`/
+  `elif`/`;;` and `if`/`while`/`until`/`for`/`done`/`fi`/`esac`/`case` all raise
+  `ParseError` and **ask**. A deliberate consequence of the "trust the parser"
+  policy.
 - **The git-tracked gate runs one `git ls-files` subprocess per fallback
   evaluation.** This applies to each auto-allowed `cp`/`rm`/`rmdir`/`mv`/`tee`/
   `gio trash`, and to each mutating file-tool call (`Edit`, plus `Write`/

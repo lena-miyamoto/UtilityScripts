@@ -11,12 +11,15 @@ Repo shape: detect it per file, not per repo. A uv project is a `pyproject.toml`
 the file — for example, its `[tool.setuptools.package-dir]` or `py-modules` places the file, its
 `[tool.pytest.ini_options] testpaths` includes it, or a `tests/` directory sits beside it. Bare
 `pyproject.toml` presence does not make a file part of that project. In this repo the root
-`pyproject.toml` covers only `.claude/scripts`, so scripts outside it are standalone unless their
-own project's `pyproject.toml` covers them — the plugin subprojects do. Run a project's tests when
-it has `tests/` or pytest configuration, and its configured linter read-only when it sets
-`[tool.ruff]` or another `[tool.*]` lint section. The repo-wide root `[tool.ruff]` still applies to
-standalone scripts: `uv run ruff check <file>` is available read-only. A standalone script is
-untyped, prints to stdout, and has no tests — review it by reading. Do not apply project standards to
+`pyproject.toml` covers `.claude/scripts`, installs the `statusline` and `csv-tool` console scripts,
+and collects every Python test under `tests/`. The tool-permissions hook subproject keeps its own
+`pyproject.toml` for runtime packaging (the plugin's hook command runs it); csv-tool is a stdlib-only
+script run directly with `python3`, and its tests also live under the root `tests/` tree. Scripts
+outside those projects are standalone. Run the root test suite for any file that belongs to a uv
+project, and its configured linter read-only when it sets `[tool.ruff]` or another `[tool.*]` lint
+section. The repo-wide root `[tool.ruff]` still applies to standalone scripts: `uv run ruff check
+<file>` is available read-only. A standalone script is untyped and prints to stdout — review it by
+reading. Do not apply project standards to
 standalone scripts, or the reverse.
 
 ## Evidence Order
@@ -25,9 +28,9 @@ Always in this order; earlier evidence outranks later judgment.
 
 1. Read the diff hunk **and** the full current file. Hunk alone hides the contract the change sits in.
 2. If the file lives in a uv project (a `pyproject.toml` that covers it, per Repo shape above), run
-   `uv run --project <project-dir> pytest` when that project has tests. A failing test is an
-   **Error**, quoted verbatim. Execute this from the project directory or pass `--project`; never
-   from the repo root when the root is not a Python project.
+   the root suite through the repo wrapper: `.claude/scripts/bwrap-pytest.sh` when `bwrap` is on
+   PATH (`command -v bwrap`), else `uv run test` from the repo root. All Python tests live under
+   `tests/` and are collected by the root project. A failing test is an **Error**, quoted verbatim.
 3. If the project configures a linter (ruff, `[tool.*]` lint settings), run it read-only. A
    standalone script has no project tests, but the repo-wide `[tool.ruff]` still applies:
    `uv run ruff check <file>` read-only. Never invent a lint result, and never report a rule ID no
@@ -54,8 +57,10 @@ Violation is an **Error** unless stated otherwise.
   agent is an Error.
 - Parsers and converters must not write confidential data into tracked files. A script that prints,
   logs, or persists card numbers, IBANs, credentials, or API keys is an Error — the repo is public.
-- Plugin Python obeys the plugin contract: version in three files, preserved hook/permission
-  semantics, no service exposure without an explicit request.
+- Plugin Python obeys the plugin contract: version in `plugins/<name>/.claude-plugin/plugin.json` and
+  the matching `.claude-plugin/marketplace.json` entry, plus the plugin's `pyproject.toml` only when
+  the plugin bundles a Python project; preserved hook/permission semantics, no service exposure
+  without an explicit request.
 
 ## Correctness Rules
 

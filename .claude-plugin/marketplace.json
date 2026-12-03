@@ -11,19 +11,19 @@
       "name": "tool-permissions",
       "source": "./plugins/tool-permissions",
       "description": "Regex-based allow/ask/deny PreToolUse permission hook for Claude Code.",
-      "version": "0.11.1"
+      "version": "0.11.5"
     },
     {
       "name": "statusline",
       "source": "./plugins/statusline",
       "description": "Custom Claude Code statusline: Python main bar plus an AgentRow hook for subagent rows.",
-      "version": "0.4.0"
+      "version": "0.4.4"
     },
     {
       "name": "dev-utils",
       "source": "./plugins/dev-utils",
       "description": "Changeset review, fix application, instruction-file optimization and compression, and CSV/TSV inspection and transform skills for Claude Code.",
-      "version": "0.6.8"
+      "version": "0.6.12"
     }
   ]
 }

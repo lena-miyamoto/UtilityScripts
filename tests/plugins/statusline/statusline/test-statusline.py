@@ -9,19 +9,21 @@ import json
 import os
 import pathlib
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 import shared
 import statusline
 
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
+
 
 def _load_installer():
     """Import ``install-statusline.py`` (hyphenated filename, not importable by name)."""
     spec = importlib.util.spec_from_file_location(
         "install_statusline",
-        pathlib.Path(__file__).with_name("install-statusline.py"),
+        REPO_ROOT / "plugins" / "statusline" / "statusline" / "install-statusline.py",
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -31,8 +33,8 @@ def _load_installer():
 install = _load_installer()
 
 # Deterministic peak/off-peak instants: 2026-09-15 is a Tuesday (UTC).
-OFFPEAK_MS = int(datetime(2026, 9, 15, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
-PEAK_MS = int(datetime(2026, 9, 15, 2, 0, tzinfo=timezone.utc).timestamp() * 1000)
+OFFPEAK_MS = int(datetime(2026, 9, 15, 12, 0, tzinfo=UTC).timestamp() * 1000)
+PEAK_MS = int(datetime(2026, 9, 15, 2, 0, tzinfo=UTC).timestamp() * 1000)
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +95,10 @@ def test_model_rates_synthetic_and_unknown():
 
 def test_model_rates_known():
     assert shared.model_rates("claude-sonnet-4") == {
-        "in": 3, "out": 15, "cw": 3.75, "cr": 0.3,
+        "in": 3,
+        "out": 15,
+        "cw": 3.75,
+        "cr": 0.3,
     }
     assert shared.model_rates("claude-haiku-4")["out"] == 5
     assert shared.model_rates("claude-sonnet-5")["in"] == 2
@@ -106,16 +111,28 @@ def test_model_rates_known():
 
 def test_deepseek_peak_offpeak():
     assert shared.model_rates("deepseek-v4-pro", OFFPEAK_MS) == {
-        "in": 0.66, "out": 1.98, "cw": 0.66, "cr": 0.022,
+        "in": 0.66,
+        "out": 1.98,
+        "cw": 0.66,
+        "cr": 0.022,
     }
     assert shared.model_rates("deepseek-v4-pro", PEAK_MS) == {
-        "in": 1.32, "out": 3.96, "cw": 1.32, "cr": 0.044,
+        "in": 1.32,
+        "out": 3.96,
+        "cw": 1.32,
+        "cr": 0.044,
     }
     assert shared.model_rates("deepseek-flash", OFFPEAK_MS) == {
-        "in": 0.15, "out": 0.6, "cw": 0.15, "cr": 0.003,
+        "in": 0.15,
+        "out": 0.6,
+        "cw": 0.15,
+        "cr": 0.003,
     }
     assert shared.model_rates("deepseek-flash", PEAK_MS) == {
-        "in": 0.3, "out": 1.2, "cw": 0.3, "cr": 0.006,
+        "in": 0.3,
+        "out": 1.2,
+        "cw": 0.3,
+        "cr": 0.006,
     }
 
 
@@ -142,20 +159,20 @@ def _peak_at(hour, weekday):
     """Peak/off-peak at ``hour`` UTC on ``weekday`` (Mon=0) of a fixed week."""
     # 2026-09-14 is a Monday.
     day = 14 + weekday
-    ts = int(datetime(2026, 9, day, hour, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    ts = int(datetime(2026, 9, day, hour, 0, tzinfo=UTC).timestamp() * 1000)
     return shared.is_deepseek_peak(ts)
 
 
 def test_is_deepseek_peak():
     # Weekday windows: 01:00–04:00 and 06:00–10:00 UTC.
-    assert _peak_at(2, 0) is True    # Mon 02:00
-    assert _peak_at(8, 0) is True    # Mon 08:00
+    assert _peak_at(2, 0) is True  # Mon 02:00
+    assert _peak_at(8, 0) is True  # Mon 08:00
     assert _peak_at(12, 0) is False  # Mon 12:00
-    assert _peak_at(4, 0) is False   # boundary, not < 4
+    assert _peak_at(4, 0) is False  # boundary, not < 4
     assert _peak_at(10, 0) is False  # boundary, not < 10
     # Weekend is always off-peak.
-    assert _peak_at(2, 5) is False   # Sat 02:00
-    assert _peak_at(8, 6) is False   # Sun 08:00
+    assert _peak_at(2, 5) is False  # Sat 02:00
+    assert _peak_at(8, 6) is False  # Sun 08:00
 
 
 # ---------------------------------------------------------------------------
@@ -234,12 +251,8 @@ def test_get_cost_writes_cache_in_config_dir(monkeypatch, tmp_path):
 def test_get_cost_uses_fresh_cache(monkeypatch, tmp_path):
     _, cache = _patch_cache(monkeypatch, tmp_path)
     cache.write_text(json.dumps({"cost": 5.5}), encoding="utf-8")
-    monkeypatch.setattr(
-        shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned on fresh cache")
-    )
-    monkeypatch.setattr(
-        shared, "_acquire_lock", lambda: pytest.fail("locked on cache hit")
-    )
+    monkeypatch.setattr(shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned on fresh cache"))
+    monkeypatch.setattr(shared, "_acquire_lock", lambda: pytest.fail("locked on cache hit"))
     assert shared.get_cost() == 5.5
 
 
@@ -284,9 +297,7 @@ def test_get_cost_scans_jsonl_and_writes_cache(monkeypatch, tmp_path):
     config, cache = _patch_cache(monkeypatch, tmp_path)
     _write_jsonl_fixture(config)
     assert shared.get_cost() == pytest.approx(0.0045)
-    assert json.loads(cache.read_text(encoding="utf-8")) == {
-        "cost": pytest.approx(0.0045)
-    }
+    assert json.loads(cache.read_text(encoding="utf-8")) == {"cost": pytest.approx(0.0045)}
 
 
 def test_get_cost_recomputes_expired_cache(monkeypatch, tmp_path):
@@ -315,9 +326,7 @@ def test_get_cost_rechecks_cache_after_lock(monkeypatch, tmp_path):
         return True
 
     monkeypatch.setattr(shared, "_acquire_lock", acquire_with_fresh_cache)
-    monkeypatch.setattr(
-        shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned after lock")
-    )
+    monkeypatch.setattr(shared, "walk_jsonl", lambda *a, **k: pytest.fail("scanned after lock"))
     assert shared.get_cost() == 9.9
 
 
@@ -510,3 +519,24 @@ def test_main_removes_stale_subagent_statusline(monkeypatch, tmp_path):
     result = json.loads(settings_path.read_text(encoding="utf-8"))
     assert "subagentStatusLine" not in result
     assert result["env"] == {"STATUSLINE_TEST": "1"}
+    assert result["statusLine"]["command"] == f"uv run --no-sync --project {REPO_ROOT} statusline"
+
+
+def test_main_rejects_non_checkout(monkeypatch, tmp_path):
+    # A marketplace-cached copy has no root pyproject.toml at parents[3]: the
+    # installer must refuse before touching settings. Deleting the `return 1`
+    # guard makes `main` return 0 and write the settings file.
+    fake = tmp_path / "a" / "b" / "c" / "install-statusline.py"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("", encoding="utf-8")
+    monkeypatch.setattr(install, "__file__", str(fake))
+    settings_path = tmp_path / "settings.json"
+    monkeypatch.setattr(install, "SETTINGS", settings_path)
+    monkeypatch.setattr(
+        install.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0),
+    )
+
+    assert install.main() == 1
+    assert not settings_path.exists()

@@ -19,8 +19,11 @@ claude plugin marketplace add lena-miyamoto/UtilityScripts
 claude plugin install statusline@lena-miyamoto
 ```
 
-Requires Python 3.12+ and `uv`; on first run `uv` provisions the virtualenv
-automatically (no runtime dependencies).
+Requires Python 3.13+ and `uv`. The main bar is a console script of the repo
+root uv project; that virtualenv must be synced once — the installer does it —
+and the wired command then runs with `--no-sync`.
+The marketplace plugin ships the scripts, but the bar runs from the repository
+checkout — a plugin-cache copy is not a standalone uv project.
 
 ## Wiring
 
@@ -32,7 +35,7 @@ that one bar into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default
 {
   "statusLine": {
     "type": "command",
-    "command": "uv run --no-sync --project ~/github/UtilityScripts/plugins/statusline/statusline statusline"
+    "command": "uv run --no-sync --project ~/github/lena-miyamoto/UtilityScripts statusline"
   }
 }
 ```
@@ -46,8 +49,7 @@ setting and update to >= 2.1.326 — the installer no longer wires
 `subagentStatusLine`, and `AgentRow` does not exist on 2.1.322.
 
 The `install-statusline` skill automates the `statusLine` wire (venv sync +
-settings merge); prefer it over manual editing. Use the marketplace-installed
-copy under `~/.claude/plugins/cache/<marketplace>/statusline/<version>/statusline`
-instead of the repo path if you installed via `claude plugin install`.
-`--no-sync` skips the per-tick sync check, so run `uv sync` in that directory
-once first (the installer does this for you).
+settings merge); prefer it over manual editing. Run it from the repository
+checkout: the installer targets the repo root project, so a marketplace-cached
+copy cannot provision the venv. `--no-sync` skips the per-tick sync check, so
+run `uv sync` in the repository once first (the installer does this for you).

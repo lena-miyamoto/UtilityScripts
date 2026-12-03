@@ -43,9 +43,9 @@ done
 UV_BIN="$(readlink -f -- "$UV_BIN")"
 UV_PYTHON_DIR="$HOST_HOME/.local/share/uv/python"
 
-# 4. Target project. Without -C the repo root runs its `test` entry point; with
-#    `-C DIR` a uv project under the repo runs plain pytest (its console script
-#    only, no `test` entry point).
+# 4. Target project. Without -C the repo root runs its `test` entry point (all
+#    Python tests live under tests/); with `-C DIR` a uv project under the repo
+#    runs plain pytest (its console script only, no `test` entry point).
 TARGET_DIR="$REPO_ROOT"
 TEST_CMD="test"
 if [ "${1:-}" = "-C" ]; then

@@ -65,11 +65,9 @@ It replaces the removed `CLAUDE_MONTHLY_BUDGET` (which defaulted to 200); set
 - `install-statusline.py` — stdlib-only installer: provisions the venv and wires
   `statusLine` into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default
   `~/.claude`).
-- `test-statusline.py` — pytest suite importing the real modules.
-- `pyproject.toml` — uv project; no runtime deps, `pytest` dev dependency;
-  exposes the `statusline` console script.
-- `uv.lock` — committed lockfile.
-- `.python-version` — `3.12`.
+- Tests live in `tests/plugins/statusline/statusline/test-statusline.py` and import
+  the real modules. The statusline is a console script of the repo root uv project
+  (`pyproject.toml`); this directory has no `pyproject.toml` of its own.
 
 Subagent rows are customized by the plugin's `hooks/register.ts` (`AgentRow`
 render hook), which lives beside this directory, not here.

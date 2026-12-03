@@ -24,38 +24,38 @@ or drifted instructions. Report-only mode audits; apply-fixes mode runs the clea
 
 ## Current Structure
 
-| Surface                                            | Owner / Shape                                                                                     |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Repo policy, hard rules, plugin rules, setup rules | `CLAUDE.md`; main instruction file — all shared rules live here.                                   |
-| Claude entrypoint                                  | `AGENTS.md`; points at `CLAUDE.md`, owns nothing else.                                             |
+| Surface                                            | Owner / Shape                                                                                                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Repo policy, hard rules, plugin rules, setup rules | `CLAUDE.md`; main instruction file — all shared rules live here.                                                                          |
+| Claude entrypoint                                  | `AGENTS.md`; points at `CLAUDE.md`, owns nothing else.                                                                                    |
 | Skills                                             | `plugins/<name>/skills/<skill>/SKILL.md`; a repo-level skill may still live in `.claude/skills/<name>/SKILL.md`. Each owns one procedure. |
-| Marketplace catalog                                | `.claude-plugin/marketplace.json`; plugin list, sources, versions.                                 |
-| Plugins                                            | `plugins/<name>/`; `.claude-plugin/plugin.json`, `skills/`, bundled Python project, `pyproject.toml`. |
-| Global agent templates                             | `agent-templates/claude-global/`, `agent-templates/copilot-global/`; machine-install templates.    |
-| Human onboarding                                   | `README.md`; install/tooling examples, not policy detail.                                          |
-| On-demand references                               | `plugins/<name>/references/`; plugin-shipped rulebooks loaded only when a skill reads them.        |
+| Marketplace catalog                                | `.claude-plugin/marketplace.json`; plugin list, sources, versions.                                                                        |
+| Plugins                                            | `plugins/<name>/`; `.claude-plugin/plugin.json`, `skills/`, optional bundled Python project with its own `pyproject.toml`.                |
+| Global agent templates                             | `agent-templates/claude-global/`, `agent-templates/copilot-global/`; machine-install templates.                                           |
+| Human onboarding                                   | `README.md`; install/tooling examples, not policy detail.                                                                                 |
+| On-demand references                               | `plugins/<name>/references/`; plugin-shipped rulebooks loaded only when a skill reads them.                                               |
 
 ## Reference Ownership
 
 Skills and docs must point to these owners, not restate their rules.
 
-| Domain                                                      | Owner                                                       |
-| ----------------------------------------------------------- | ----------------------------------------------------------- |
-| Confidential-data rule, setup-script rules, plugin versioning | `CLAUDE.md`                                                 |
-| Marketplace install commands and plugin catalog              | `README.md`                                                 |
-| Marketplace manifest                                         | `.claude-plugin/marketplace.json`                           |
-| Per-plugin metadata and version                              | `plugins/<name>/.claude-plugin/plugin.json`                 |
-| Per-plugin packaging and version                             | `plugins/<name>/pyproject.toml`                             |
-| Per-plugin install/use notes                                 | `plugins/<name>/README.md`                                  |
-| Global agent instruction template                             | `agent-templates/claude-global/CLAUDE.md`                   |
-| Setup script behavior                                        | `ubuntu-setup.sh` and its `--help` output                   |
-| Changeset review procedure                                   | `dev-utils` plugin: `skills/review-changeset/SKILL.md`      |
-| Fix application procedure                                    | `dev-utils` plugin: `skills/apply-fixes/SKILL.md`           |
-| Repo optimization and audit procedure                        | `dev-utils` plugin: `skills/optimize-repo/SKILL.md`         |
-| Instruction file compression                                 | `dev-utils` plugin: `skills/compress-instructions/SKILL.md` |
-| Context engineering best practices                           | `${CLAUDE_PLUGIN_ROOT}/references/context-engineering-best-practices.md` |
-| Python review rulebook                                       | `${CLAUDE_PLUGIN_ROOT}/references/python-review.md`         |
-| Model/effort semantics                                       | `${CLAUDE_PLUGIN_ROOT}/references/model-capabilities.md`    |
+| Domain                                                        | Owner                                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Confidential-data rule, setup-script rules, plugin versioning | `CLAUDE.md`                                                              |
+| Marketplace install commands and plugin catalog               | `README.md`                                                              |
+| Marketplace manifest                                          | `.claude-plugin/marketplace.json`                                        |
+| Per-plugin metadata and version                               | `plugins/<name>/.claude-plugin/plugin.json`                              |
+| Per-plugin packaging and version (only when bundled)          | `plugins/<name>/**/pyproject.toml`                                       |
+| Per-plugin install/use notes                                  | `plugins/<name>/README.md`                                               |
+| Global agent instruction template                             | `agent-templates/claude-global/CLAUDE.md`                                |
+| Setup script behavior                                         | `ubuntu-setup.sh` and its `--help` output                                |
+| Changeset review procedure                                    | `dev-utils` plugin: `skills/review-changeset/SKILL.md`                   |
+| Fix application procedure                                     | `dev-utils` plugin: `skills/apply-fixes/SKILL.md`                        |
+| Repo optimization and audit procedure                         | `dev-utils` plugin: `skills/optimize-repo/SKILL.md`                      |
+| Instruction file compression                                  | `dev-utils` plugin: `skills/compress-instructions/SKILL.md`              |
+| Context engineering best practices                            | `${CLAUDE_PLUGIN_ROOT}/references/context-engineering-best-practices.md` |
+| Python review rulebook                                        | `${CLAUDE_PLUGIN_ROOT}/references/python-review.md`                      |
+| Model/effort semantics                                        | `${CLAUDE_PLUGIN_ROOT}/references/model-capabilities.md`                 |
 
 ## Procedure
 
