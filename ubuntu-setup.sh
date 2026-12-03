@@ -4,6 +4,7 @@ set -euo pipefail
 shopt -s globstar nullglob
 
 SCRIPT_DIR="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+readonly SCRIPT_DIR
 
 function downloadAndVerify() {
   local url=${1:-}
