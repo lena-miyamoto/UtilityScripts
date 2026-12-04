@@ -99,14 +99,27 @@ the subtree is.
    - `*.md` → run `git diff --check`; run `uv run rumdl check <changed .md>` read-only (never
      `--fix`); verify YAML frontmatter and relative links by reading. Never claim a linter ran when
      it did not.
-   - `*.sh` and shebang scripts → run `bash -n <path>`; run `shellcheck <path>` when
-     `command -v shellcheck` succeeds.
+   - `.sh`, `.bash`, `.zsh`, and shebang scripts whose interpreter is a POSIX shell → run
+     `bash -n <path>`; run `shellcheck <path>` when `command -v shellcheck` succeeds.
+     Extensionless Python shebang scripts go to the Python check; `.bat`/`.ps1` go to the
+     other-source check.
    - `*.py` in a uv project → run the repo wrapper `.claude/scripts/bwrap-pytest.sh` when `bwrap` is
      on PATH (`command -v bwrap`), else `uv run test` from the repo root; execute the wrapper
      directly — only the wrapper runs in the read-only, network-isolated sandbox. All Python tests
      live under `tests/`. Run the project's configured linter read-only. Standalone scripts have no
      project tests but the repo-wide `[tool.ruff]` applies: `uv run ruff check <file>` read-only;
      re-read the edited region.
+   - Config files (`*.json`, `*.jsonc`, `*.toml`, `*.yaml`, `*.yml`, `*.ini`, `*.cfg`, `*.conf`,
+     `*.properties`, `*.xml`, `.editorconfig`, `.gitignore`, …) → run `jq empty <path>` for strict
+     JSON only; `jq` is not a JSONC parser, so for `*.jsonc` validate with the project's own parser
+     or re-read the region, and never report a `jq` failure on `.jsonc` as a syntax error. Validate
+     YAML with `yq` and TOML with `taplo`, each only when `command -v` succeeds, otherwise skip;
+     never validate TOML with `yq`. Then re-read the edited region. For Claude Code config keys,
+     re-check against the file's `$schema` when it is a URL or a repo path — never follow one into
+     `$CLAUDE_CONFIG_DIR`. Never claim a parser ran when it did not.
+   - Other source files (`.ts`, `.js`, `.go`, `.rs`, …) → run the project's configured typechecker,
+     linter, or test runner read-only when one exists; otherwise re-read the edited region. Never
+     use a fix flag.
    - Plugin manifests → re-check every version field the plugin carries matches.
 8. Staging: edits to files the review scope already staged leave the index stale. When the scope was
    staged, report every file where index and worktree differ (`MM` in `git status --short`) and the
@@ -152,7 +165,9 @@ the subtree is.
    `pyproject.toml` too when it bundles a Python project; a plan-specified version was used verbatim,
    and a plugin edit with no plan version was raised with the caller.
 6. `bash -n` ran after shell edits; `shellcheck` ran where installed; `git diff --check` ran after
-   `*.md` edits; the owning project's tests ran after `*.py` edits.
+   `*.md` edits; the owning project's tests ran after `*.py` edits; every edited config file was
+   parse-checked with the available parser when a parser for the format exists; other source edits
+   ran the project's checker where one exists.
 7. Fan-out decision stated; areas disjoint, at most 6 agents, no file in two briefs; every failed
    area was applied inline and named.
 8. Stale index reported when the review scope was staged; nothing staged or committed for the user.
