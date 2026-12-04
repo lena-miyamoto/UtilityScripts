@@ -73,6 +73,13 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
   `uv run --offline --no-sync test` inside a read-only, network-isolated bubblewrap sandbox.
   Only when `bwrap` is not on PATH (`command -v bwrap`), fall back to `uv run test` from
   the repo root. Never run bare `pytest` when `bwrap` is available.
+- Canonical JS/TS test command after editing any `*.js` or `*.ts` file:
+  `.claude/scripts/bwrap-vitest.sh`. Execute it directly — never through `sh`, `bash`,
+  `pnpm`, or another program (it has a working shebang). It runs `pnpm run test` inside a
+  read-only, network-isolated bubblewrap sandbox (`node_modules` gets a tmp overlay). Only
+  when `bwrap` is not on PATH (`command -v bwrap`), fall back to `pnpm run test` from the
+  repo root. Never run bare `vitest` when `bwrap` is available. `.claude/scripts/bwrap-pytest.sh`
+  remains the command for Python changes.
 
 ## Procedure
 

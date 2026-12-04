@@ -4,10 +4,24 @@
     "allow": [
       "Bash(.claude/scripts/bwrap-pytest.sh)",
       "Bash(.claude/scripts/bwrap-pytest.sh *)",
+      "Bash(.claude/scripts/bwrap-vitest.sh)",
+      "Bash(.claude/scripts/bwrap-vitest.sh *)",
+      "Bash(uv run lint)",
+      "Bash(uv lock --check)",
       "Bash(uv run test)",
       "Bash(uv run test *)",
       "Bash(uv run rumdl check)",
       "Bash(uv run rumdl check *)",
+      "Bash(uv run --offline rumdl check)",
+      "Bash(uv run --offline rumdl check *)",
+      "Bash(uv run ruff check)",
+      "Bash(uv run ruff check *)",
+      "Bash(uv run --offline ruff check)",
+      "Bash(uv run --offline ruff check *)",
+      "Bash(uv run ruff format --check)",
+      "Bash(uv run ruff format --check *)",
+      "Bash(uv run --offline ruff format --check)",
+      "Bash(uv run --offline ruff format --check *)",
       "Skill(write-unit-test)"
     ],
     "ask": [
@@ -21,15 +35,11 @@
     ],
     "deny": [
       "Edit(./**/*.csv)",
-
       "Edit(./**/*.svg)",
-
       "Read(./**/.env*)",
       "Edit(./**/.env*)",
-
       "Read(./**/__pycache__/**)",
       "Edit(./**/__pycache__/**)",
-
       "Read(./**/node_modules/**)",
       "Edit(./**/node_modules/**)"
     ]
