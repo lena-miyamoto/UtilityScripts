@@ -34,6 +34,8 @@ if [ -z "$TOTAL_BUDGET" ]; then
 fi
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/permissions.json" ~/.claude/permissions.json
 cp -vf "$SCRIPT_DIR/agent-templates/claude-global/CLAUDE.md" ~/.claude/CLAUDE.md
+mkdir -p ~/.claude/scripts
+install -m 755 "$SCRIPT_DIR/agent-templates/claude-global/scripts/run-limited.sh" ~/.claude/scripts/run-limited.sh
 
 claude plugin marketplace add lena-miyamoto/UtilityScripts
 claude plugin marketplace update lena-miyamoto

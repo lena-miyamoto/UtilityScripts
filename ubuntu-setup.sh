@@ -1323,6 +1323,8 @@ function installClaudeCode() {
         sed -i "s|<USER-HOME-DIR>|$HOME|g" ~/.claude/settings.json
         cp "$SCRIPT_DIR/agent-templates/claude-global/permissions.json" ~/.claude/permissions.json
         cp "$SCRIPT_DIR/agent-templates/claude-global/CLAUDE.md" ~/.claude/CLAUDE.md
+        mkdir -p ~/.claude/scripts
+        install -m 755 "$SCRIPT_DIR/agent-templates/claude-global/scripts/run-limited.sh" ~/.claude/scripts/run-limited.sh
         echo "[UBUNTU SETUP] Set ANTHROPIC_AUTH_TOKEN in ~/.claude/settings.json (template leaves a placeholder)."
       else
         echo '{
