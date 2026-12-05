@@ -21,6 +21,14 @@ frequency.  This script reconstructs those where possible:
   and ``sí`` are removed through the same lexicon.
 * Compound terms: spaces are never split, so ``sin embargo`` and
   ``sino que`` stay single terms.
+* Semi-duplicates: curated families such as ``la ropa de cama`` are replaced
+  by their headwords (``la ropa``, ``la cama``), and the compound's levels and
+  notions are folded into each component.  Pass ``--keep-compounds`` to keep
+  the phrases intact.
+* Noun compounds: ``--split-noun-compounds`` additionally splits the remaining
+  phrases of the form ``la tienda de campaña`` into their component terms.
+  Phrases containing ``en``, ``con``, ``para``, ``por``, or ``sin`` are kept
+  whole, as are proper names, source artifacts, and fixed expressions.
 
 Usage:
     ./cervantes-vocab.py --out cervantes-vocab.csv
@@ -38,6 +46,7 @@ import re
 import sys
 import unicodedata
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -283,6 +292,207 @@ SENSE_GENDER_RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("f", ("enfermedad", "medicina", "salud")),
     ),
 }
+
+
+# Semi-duplicate phrases: a headword plus a slot that is itself vocabulary.
+# Each family maps the varying slot to the headwords that replace the phrase.
+# Components are complete terms with their definite article, because the
+# scraper's article guesses are not reliable for bare slot words.
+COMPOUND_FAMILIES: dict[str, dict[str, tuple[str, ...]]] = {
+    "la ropa de ": {
+        "calle": ("la ropa", "la calle"),
+        "cama": ("la ropa", "la cama"),
+        "deporte": ("la ropa", "el deporte"),
+        "hombre": ("la ropa", "el hombre"),
+        "invierno": ("la ropa", "el invierno"),
+        "montaña": ("la ropa", "la montaña"),
+        "mujer": ("la ropa", "la mujer"),
+        "niño": ("la ropa", "el niño"),
+        "temporada": ("la ropa", "la temporada"),
+        "verano": ("la ropa", "el verano"),
+    },
+    "el traje de ": {
+        "fiesta": ("el traje", "la fiesta"),
+        "noche": ("el traje", "la noche"),
+        "novia": ("el traje", "la novia"),
+    },
+    "el vestido de ": {
+        "fiesta": ("el vestido", "la fiesta"),
+        "noche": ("el vestido", "la noche"),
+        "novia": ("el vestido", "la novia"),
+    },
+    "reservar un billete de ": {
+        "autobús": ("reservar", "el billete", "el autobús"),
+        "avión": ("reservar", "el billete", "el avión"),
+        "tren": ("reservar", "el billete", "el tren"),
+    },
+    "comprar un billete de ": {
+        "ida": ("comprar", "el billete", "la ida"),
+        "ida y vuelta": ("comprar", "el billete", "la ida y vuelta"),
+    },
+    "bajar de un ": {
+        "autobús": ("bajar", "el autobús"),
+        "avión": ("bajar", "el avión"),
+        "barco": ("bajar", "el barco"),
+        "tren": ("bajar", "el tren"),
+    },
+    "bajar de una ": {
+        "bicicleta": ("bajar", "la bicicleta"),
+        "moto": ("bajar", "la moto"),
+    },
+    "bajarse de un ": {
+        "autobús": ("bajarse", "el autobús"),
+        "avión": ("bajarse", "el avión"),
+        "barco": ("bajarse", "el barco"),
+        "tren": ("bajarse", "el tren"),
+    },
+    "bajarse de una ": {
+        "bicicleta": ("bajarse", "la bicicleta"),
+        "moto": ("bajarse", "la moto"),
+    },
+    "subir a un ": {
+        "autobús": ("subir", "el autobús"),
+        "avión": ("subir", "el avión"),
+        "barco": ("subir", "el barco"),
+        "tren": ("subir", "el tren"),
+    },
+    "subir a una ": {
+        "bicicleta": ("subir", "la bicicleta"),
+        "moto": ("subir", "la moto"),
+    },
+    "subirse a un ": {
+        "autobús": ("subirse", "el autobús"),
+        "avión": ("subirse", "el avión"),
+        "barco": ("subirse", "el barco"),
+        "tren": ("subirse", "el tren"),
+    },
+    "subirse a una ": {
+        "bicicleta": ("subirse", "la bicicleta"),
+        "moto": ("subirse", "la moto"),
+    },
+    "el viaje de ": {
+        "estudios": ("el viaje", "los estudios"),
+        "negocios": ("el viaje", "los negocios"),
+        "novios": ("el viaje", "los novios"),
+        "placer": ("el viaje", "el placer"),
+        "recreo": ("el viaje", "el recreo"),
+        "trabajo": ("el viaje", "el trabajo"),
+        # "larga duración" stays: it is a fixed descriptive phrase.
+    },
+    # The source keeps the optional phrase un-agreed ("el recibo de el
+    # agua"), so both the contracted and the source spelling are handled.
+    "pagar el recibo de el ": {
+        "agua": ("pagar", "el recibo", "el agua"),
+        "gas": ("pagar", "el recibo", "el gas"),
+        "teléfono": ("pagar", "el recibo", "el teléfono"),
+    },
+    "pagar el recibo del ": {
+        "agua": ("pagar", "el recibo", "el agua"),
+        "gas": ("pagar", "el recibo", "el gas"),
+        "teléfono": ("pagar", "el recibo", "el teléfono"),
+    },
+    "pagar el recibo de la ": {
+        "comunidad": ("pagar", "el recibo", "la comunidad"),
+        "luz": ("pagar", "el recibo", "la luz"),
+    },
+    "tener dolor de ": {
+        "cabeza": ("tener", "el dolor", "la cabeza"),
+        "espalda": ("tener", "el dolor", "la espalda"),
+        "estómago": ("tener", "el dolor", "el estómago"),
+    },
+    "cambiarse de ": {
+        "casa": ("cambiarse", "la casa"),
+        "sitio": ("cambiarse", "el sitio"),
+    },
+    "cambiar de ": {
+        "apellido": ("cambiar", "el apellido"),
+        "aspecto": ("cambiar", "el aspecto"),
+        "cadena": ("cambiar", "la cadena"),
+        "canal": ("cambiar", "el canal"),
+        "compañero": ("cambiar", "el compañero"),
+        "dirección": ("cambiar", "la dirección"),
+        "emisora": ("cambiar", "la emisora"),
+        "libro": ("cambiar", "el libro"),
+        "nombre": ("cambiar", "el nombre"),
+        "peinado": ("cambiar", "el peinado"),
+        "sitio": ("cambiar", "el sitio"),
+        "tema": ("cambiar", "el tema"),
+    },
+    "tener una relación de ": {
+        "amistad": ("tener", "la relación", "la amistad"),
+        "amor": ("tener", "la relación", "el amor"),
+        "trabajo": ("tener", "la relación", "el trabajo"),
+    },
+    "la película de ": {
+        "acción": ("la película", "la acción"),
+        "amor": ("la película", "el amor"),
+        "aventuras": ("la película", "la aventura"),
+        "ciencia ficción": ("la película", "la ciencia ficción"),
+        "dibujos animados": ("la película", "los dibujos animados"),
+        "guerra": ("la película", "la guerra"),
+        "risa": ("la película", "la risa"),
+        "terror": ("la película", "el terror"),
+    },
+    "la novela de ": {
+        "amor": ("la novela", "el amor"),
+        "aventuras": ("la novela", "la aventura"),
+        "ciencia ficción": ("la novela", "la ciencia ficción"),
+    },
+    "el concierto de ": {
+        "música clásica": ("el concierto", "la música clásica"),
+        "rock": ("el concierto", "el rock"),
+    },
+}
+
+# Remaining noun phrases that split_noun_compounds leaves intact: proper names,
+# source artifacts, and fixed expressions whose split would be wrong.
+NOUN_COMPOUND_SKIP = frozenset(
+    {
+        "el director de rr. hh",
+        "el dni documento nacional de identidad",
+        "el documento nacional de identidad",
+        "el enchufe ropa de trabajo",
+        "el programa informático ropa de trabajo",
+        "la impresora ropa de trabajo",
+        "el renfe red nacional de ferrocarriles españoles",
+        "el trópico de cáncer",
+        "el trópico de capricornio",
+        "la organización de las naciones unidas",
+        "la empresa de trabajo temporal",
+        "el espectáculo apto para mayores de 18 años",
+        "la especie en peligro de extinción",
+        "los países en vías de desarrollo",
+        "la formación a cargo de la empresa",
+        "el viaje de larga duración",
+        "la parada de taxis",
+        "las gafas de cerca",
+        "las gafas de lejos",
+    }
+)
+
+NOUN_PHRASE_PREFIXES = (
+    "el ",
+    "la ",
+    "los ",
+    "las ",
+    "un ",
+    "una ",
+    "unos ",
+    "unas ",
+    "el/la ",
+    "los/las ",
+)
+
+DEFINITE_ARTICLE_FOR = {
+    "un ": "el ",
+    "una ": "la ",
+    "unos ": "los ",
+    "unas ": "las ",
+}
+
+COMPOUND_DE_RE = re.compile(r"\s+(de|del)\s+")
+SECONDARY_PREPOSITION_RE = re.compile(r"\s(?:en|con|para|por|sin)\s")
+LIST_SEPARATOR_RE = re.compile(r"\s+y\s+")
 
 
 @dataclass(frozen=True)
@@ -656,6 +866,9 @@ def is_plural_form(word: str, lexicon: Lexicon) -> bool:
 def singular_candidates(word: str) -> list[str]:
     lowered = word.lower()
     candidates: list[str] = []
+    if lowered.endswith("ones"):
+        # naciones -> nación, exposiciones -> exposición
+        candidates.append(lowered[:-4] + "ón")
     if lowered.endswith("es"):
         candidates.append(lowered[:-2])
     if lowered.endswith("s"):
@@ -851,6 +1064,204 @@ def merge_items(
     return list(records.values())
 
 
+def split_compounds(
+    records: list[TermRecord],
+    *,
+    articles: bool,
+    families: Mapping[str, Mapping[str, tuple[str, ...]]] | None = None,
+) -> list[TermRecord]:
+    """Replace curated semi-duplicate phrases with their headwords.
+
+    Each compound's levels and notion levels are folded into every component,
+    and components absent from the inventory are added.  Matching ignores the
+    leading article, so the stage also works with ``--no-articles``.
+    """
+    table = COMPOUND_FAMILIES if families is None else families
+    by_key = {record.term.casefold(): record for record in records}
+
+    def display_term(text: str) -> str:
+        return text if articles else strip_leading_article(text)
+
+    for frame, slots in table.items():
+        for slot, components in slots.items():
+            key = display_term(frame + slot).casefold()
+            record = by_key.pop(key, None)
+            if record is None:
+                continue
+            for component in components:
+                term = display_term(component)
+                component_key = term.casefold()
+                target = by_key.get(component_key)
+                if target is None:
+                    target = TermRecord(term)
+                    by_key[component_key] = target
+                target.levels.update(record.levels)
+                for notion, rank in record.notions.items():
+                    target.notions[notion] = min(target.notions.get(notion, rank), rank)
+    return list(by_key.values())
+
+
+def _collapse_repeated_de(term: str) -> str:
+    """Fix source expansions such as ``la tienda de de deportes``."""
+    while re.search(r"\s+de\s+de\s+", term):
+        term = re.sub(r"\s+de\s+de\s+", " de ", term)
+    return term
+
+
+def _lower_common_words(chunk: str, lexicon: Lexicon) -> str:
+    """Lower-case capitalised common words while keeping proper nouns."""
+    words = chunk.split()
+    lowered: list[str] = []
+    for index, word in enumerate(words):
+        if word.casefold() in lexicon.proper:
+            lowered.append(word)
+        elif index == 0 and word[:1].isupper():
+            lowered.append(lower_first_letter(word))
+        elif word[:1].isupper():
+            lowered.append(word[0].lower() + word[1:])
+        else:
+            lowered.append(word)
+    return " ".join(lowered)
+
+
+def _noun_component_terms(
+    chunk: str,
+    notion: str,
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    forced_article: str | None = None,
+) -> list[str]:
+    """Turn one noun-phrase chunk into standalone terms."""
+    chunk = chunk.strip(" ,;.:-–—")
+    chunk = re.sub(r"^(?:todo|toda|todos|todas)\s+", "", chunk, flags=re.IGNORECASE)
+    if not chunk:
+        return []
+
+    lowered = chunk.casefold()
+    for prefix in ("el ", "la ", "los ", "las ", "el/la ", "los/las "):
+        if lowered.startswith(prefix):
+            return [chunk if articles else chunk[len(prefix) :]]
+    for prefix, definite in DEFINITE_ARTICLE_FOR.items():
+        if lowered.startswith(prefix):
+            bare = chunk[len(prefix) :]
+            return [definite + bare if articles else bare]
+
+    if not articles:
+        return [chunk]
+    if is_proper(chunk, lexicon):
+        return [chunk]
+    if chunk.isupper() and len(chunk) > 1:
+        return add_articles(chunk, notion, lexicon)
+    word = _lower_common_words(chunk, lexicon)
+    if forced_article is not None:
+        return [f"{forced_article} {word}"]
+    terms = add_articles(word, notion, lexicon)
+    if (
+        terms == [word]
+        and " " not in word
+        and not is_verb_word(word)
+        and word.casefold() not in lexicon.adjectives
+    ):
+        # A bare complement in an adjective-heavy notion is still a noun.
+        terms = add_articles(word, "", lexicon)
+    return terms
+
+
+def split_noun_compounds(
+    records: list[TermRecord],
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+) -> list[TermRecord]:
+    """Split remaining noun phrases such as ``la tienda de campaña``.
+
+    A term is split at every ``de``/``del`` boundary.  Each chunk becomes a
+    term of its own, and the phrase's levels and notion levels are folded into
+    it.  Phrases containing a secondary preposition (``en``, ``con``,
+    ``para``, ``por``, ``sin``) are kept whole, as are proper names, source
+    artifacts, and fixed expressions listed in ``NOUN_COMPOUND_SKIP``.
+    """
+    skip_stems = {strip_leading_article(term) for term in NOUN_COMPOUND_SKIP}
+    # Curated semi-duplicate phrases survive ``--keep-compounds``, so the
+    # generic splitter must not re-split them.
+    skip_stems.update(
+        strip_leading_article(frame + slot).casefold()
+        for frame, slots in COMPOUND_FAMILIES.items()
+        for slot in slots
+    )
+    parents: list[TermRecord] = []
+    survivors: list[TermRecord] = []
+    for record in records:
+        lowered = record.term.casefold()
+        if articles:
+            noun_phrase = lowered.startswith(NOUN_PHRASE_PREFIXES)
+        else:
+            first = lowered.split()[0] if lowered.split() else ""
+            noun_phrase = first not in lexicon.stopwords and is_noun_word(first, "", lexicon)
+        candidate = (
+            lowered not in NOUN_COMPOUND_SKIP
+            and strip_leading_article(lowered) not in skip_stems
+            and noun_phrase
+            and COMPOUND_DE_RE.search(lowered) is not None
+            and SECONDARY_PREPOSITION_RE.search(lowered) is None
+        )
+        (parents if candidate else survivors).append(record)
+
+    if not parents:
+        return records
+
+    by_key = {record.term.casefold(): record for record in survivors}
+    canonical: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for record in survivors:
+        bare = strip_leading_article(record.term).casefold()
+        previous = canonical.get(bare)
+        if previous is not None and previous.casefold() != record.term.casefold():
+            conflicts.add(bare)
+        else:
+            canonical[bare] = record.term
+
+    for record in parents:
+        term = _collapse_repeated_de(record.term)
+        parts = COMPOUND_DE_RE.split(term)
+        chunks: list[tuple[str, str | None]] = []
+        for index in range(0, len(parts), 2):
+            separator = parts[index - 1] if index > 0 else None
+            for piece in LIST_SEPARATOR_RE.split(parts[index]):
+                chunks.append((piece, separator))
+                separator = None
+
+        notion = ordered_notions(record)[0] if record.notions else ""
+        for chunk, separator in chunks:
+            forced = "el" if separator == "del" else None
+            for component in _noun_component_terms(
+                chunk,
+                notion,
+                lexicon,
+                articles=articles,
+                forced_article=forced,
+            ):
+                if not component:
+                    continue
+                if articles:
+                    bare = strip_leading_article(component).casefold()
+                    if bare not in conflicts:
+                        component = canonical.get(bare, component)
+                key = component.casefold()
+                target = by_key.get(key)
+                if target is None:
+                    target = TermRecord(component)
+                    by_key[key] = target
+                target.levels.update(record.levels)
+                for parent_notion, rank in record.notions.items():
+                    target.notions[parent_notion] = min(
+                        target.notions.get(parent_notion, rank), rank
+                    )
+
+    return list(by_key.values())
+
+
 def sort_key(record: TermRecord) -> tuple[str, str]:
     bare = strip_leading_article(record.term).casefold()
     decomposed = unicodedata.normalize("NFKD", bare)
@@ -948,6 +1359,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="keep dummy function words such as y, o, el, la, no, sí",
     )
+    parser.add_argument(
+        "--keep-compounds",
+        action="store_true",
+        help=(
+            "keep semi-duplicate phrases such as 'la ropa de cama' instead of "
+            "splitting them into their component terms"
+        ),
+    )
+    parser.add_argument(
+        "--split-noun-compounds",
+        action="store_true",
+        help=(
+            "also split remaining noun phrases such as 'la tienda de campaña' "
+            "into their component terms"
+        ),
+    )
     return parser
 
 
@@ -980,6 +1407,16 @@ def main(argv: list[str] | None = None) -> int:
         keep_stopwords=args.keep_stopwords,
     )
     print(f"merged into {len(records)} terms", file=sys.stderr)
+
+    if not args.keep_compounds:
+        before = len(records)
+        records = split_compounds(records, articles=not args.no_articles)
+        print(f"split compounds: {before} -> {len(records)} terms", file=sys.stderr)
+
+    if args.split_noun_compounds:
+        before = len(records)
+        records = split_noun_compounds(records, lexicon, articles=not args.no_articles)
+        print(f"split noun compounds: {before} -> {len(records)} terms", file=sys.stderr)
 
     try:
         if args.out is None or str(args.out) == "-":

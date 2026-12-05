@@ -205,6 +205,224 @@ def test_merge_keeps_single_letter_stopwords_when_requested(lexicon):
     assert {record.term for record in records} == {"y"}
 
 
+def test_split_compounds_replaces_family_and_merges(lexicon):
+    items = [
+        cervantes_vocab.RawItem(
+            "ropa de cama", "B2", "12.2. Ropa, calzado y complementos", (12, 2)
+        ),
+        cervantes_vocab.RawItem("cama", "A1", "10.4. Objetos domésticos", (10, 4)),
+        cervantes_vocab.RawItem("sin embargo", "B1", "16.1. Cuestiones generales", (16, 1)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_compounds(records, articles=True)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"la ropa", "la cama", "sin embargo"}
+    assert by_term["la ropa"].levels == {"B2"}
+    assert cervantes_vocab.ordered_notions(by_term["la ropa"]) == [
+        "12.2. Ropa, calzado y complementos"
+    ]
+    assert by_term["la cama"].levels == {"A1", "B2"}
+    assert cervantes_vocab.ordered_notions(by_term["la cama"]) == [
+        "10.4. Objetos domésticos",
+        "12.2. Ropa, calzado y complementos",
+    ]
+
+
+def test_split_compounds_adds_missing_components(lexicon):
+    items = [
+        cervantes_vocab.RawItem("reservar un billete de autobús", "A2", "14.1. Viajes", (14, 1))
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_compounds(records, articles=True)
+
+    assert {record.term for record in result} == {"reservar", "el billete", "el autobús"}
+    assert all(record.levels == {"A2"} for record in result)
+    assert all(cervantes_vocab.ordered_notions(record) == ["14.1. Viajes"] for record in result)
+
+
+def test_split_compounds_without_articles(lexicon):
+    items = [
+        cervantes_vocab.RawItem("ropa de cama", "B2", "12.2. Ropa, calzado y complementos", (12, 2))
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=False,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_compounds(records, articles=False)
+
+    assert {record.term for record in result} == {"ropa", "cama"}
+
+
+def test_split_noun_compounds_splits_and_folds(lexicon):
+    items = [
+        cervantes_vocab.RawItem("tienda de campaña", "B1", "14.2. Alojamiento", (14, 2)),
+        cervantes_vocab.RawItem("tienda", "A2", "15.3. Comercio", (15, 3)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"la tienda", "la campaña"}
+    assert by_term["la tienda"].levels == {"A2", "B1"}
+    assert cervantes_vocab.ordered_notions(by_term["la tienda"]) == [
+        "15.3. Comercio",
+        "14.2. Alojamiento",
+    ]
+    assert by_term["la campaña"].levels == {"B1"}
+    assert cervantes_vocab.ordered_notions(by_term["la campaña"]) == ["14.2. Alojamiento"]
+
+
+def test_split_noun_compounds_keeps_proper_and_fixed_phrases(lexicon):
+    items = [
+        cervantes_vocab.RawItem("trópico de Cáncer", "B1", "20.2. Geografía", (20, 2)),
+        cervantes_vocab.RawItem("especie en peligro de extinción", "B2", "20.5. Fauna", (20, 5)),
+        cervantes_vocab.RawItem("tienda de campaña", "B1", "14.2. Alojamiento", (14, 2)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+    terms = {record.term for record in result}
+
+    assert "el trópico de Cáncer" in terms
+    assert "la especie en peligro de extinción" in terms
+    assert {"la tienda", "la campaña"} <= terms
+
+
+def test_split_noun_compounds_handles_del_and_indefinite_articles(lexicon):
+    items = [
+        cervantes_vocab.RawItem("agua del grifo", "B2", "5.2. Bebida", (5, 2)),
+        cervantes_vocab.RawItem(
+            "un análisis de orina", "B1", "13.4. Centros de asistencia sanitaria", (13, 4)
+        ),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+
+    assert {record.term for record in result} == {
+        "el agua",
+        "el grifo",
+        "el análisis",
+        "la orina",
+    }
+
+
+def test_split_noun_compounds_collapses_repeated_de(lexicon):
+    items = [
+        cervantes_vocab.RawItem("tienda de de deportes", "A2", "15.3. Comercio", (15, 3)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+
+    assert {record.term for record in result} == {"la tienda", "los deportes"}
+
+
+def test_split_noun_compounds_reuses_existing_terms(lexicon):
+    items = [
+        cervantes_vocab.RawItem(
+            "vivienda", "B2", "10.1. Acciones relacionadas con la vivienda", (10, 1)
+        ),
+        cervantes_vocab.RawItem(
+            "vivienda de alquiler", "B2", "10.2. Características de la vivienda", (10, 2)
+        ),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"la vivienda", "el alquiler"}
+    assert by_term["la vivienda"].levels == {"B2"}
+    assert cervantes_vocab.ordered_notions(by_term["la vivienda"]) == [
+        "10.1. Acciones relacionadas con la vivienda",
+        "10.2. Características de la vivienda",
+    ]
+
+
+def test_split_noun_compounds_without_articles(lexicon):
+    items = [
+        cervantes_vocab.RawItem("tienda de campaña", "B1", "14.2. Alojamiento", (14, 2)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=False,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=False)
+
+    assert {record.term for record in result} == {"tienda", "campaña"}
+
+
+def test_split_noun_compounds_keeps_curated_families(lexicon):
+    """--keep-compounds and --split-noun-compounds together keep families whole."""
+    items = [
+        cervantes_vocab.RawItem(
+            "ropa de cama", "B2", "12.2. Ropa, calzado y complementos", (12, 2)
+        ),
+        cervantes_vocab.RawItem("tienda de campaña", "B1", "14.2. Alojamiento", (14, 2)),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    # --keep-compounds skips split_compounds; --split-noun-compounds still runs.
+    result = cervantes_vocab.split_noun_compounds(records, lexicon, articles=True)
+    terms = {record.term for record in result}
+
+    assert "la ropa de cama" in terms
+    assert {"la tienda", "la campaña"} <= terms
+    assert "la ropa" not in terms
+    assert "la cama" not in terms
+
+
 def test_write_csv(lexicon):
     records = cervantes_vocab.merge_items(
         [
