@@ -54,18 +54,21 @@ Standalone flags — mutually exclusive with the two modes — cover the rest: `
 
 Python scripts for building annotated vocabulary lists across Spanish, English, and German.
 
-| Script                                 | What it does                                                                                                                        |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| [`wordanalyzer.py`](wordanalyzer.py)   | Original monolithic analyzer — CSV parsing, dictionary lookups, IPA transcription, verb conjugation, duplicate/new-word detection   |
-| [`wordanalyzer/`](wordanalyzer/)       | Refactored modular version — `arguments.py`, `translators.py`, `utils.py`, `wordanalyzer.py`, plus large Spanish/English word lists |
-| [`vocabdiff.py`](vocabdiff.py)         | Diff two CSV vocab lists — output rows new to the second file                                                                       |
-| [`latincheck.py`](latincheck.py)       | Validate modified Latin vocabulary CSV against an original                                                                          |
-| [`russ.py`](russ.py)                   | Parse custom Russian vocabulary text format into CSV                                                                                |
-| [`csv-converter.py`](csv-converter.py) | Convert two-line-per-entry CSV to proper semicolon-separated format                                                                 |
-| [`csvreader.py`](csvreader.py)         | Minimal educational CSV parser class                                                                                                |
-| [`omitlines.py`](omitlines.py)         | Print every Nth line from a text file                                                                                               |
+| Script                                                               | What it does                                                                                                                        |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [`wordanalyzer.py`](wordanalyzer.py)                                 | Original monolithic analyzer — CSV parsing, dictionary lookups, IPA transcription, verb conjugation, duplicate/new-word detection   |
+| [`wordanalyzer/`](wordanalyzer/)                                     | Refactored modular version — `arguments.py`, `translators.py`, `utils.py`, `wordanalyzer.py`, plus large Spanish/English word lists |
+| [`wordanalyzer/cervantes-vocab.py`](wordanalyzer/cervantes-vocab.py) | Scrape the Instituto Cervantes Plan Curricular A1–A2 and B1–B2 vocabulary inventories into one merged CSV                           |
+| [`vocabdiff.py`](vocabdiff.py)                                       | Diff two CSV vocab lists — output rows new to the second file                                                                       |
+| [`latincheck.py`](latincheck.py)                                     | Validate modified Latin vocabulary CSV against an original                                                                          |
+| [`russ.py`](russ.py)                                                 | Parse custom Russian vocabulary text format into CSV                                                                                |
+| [`csv-converter.py`](csv-converter.py)                               | Convert two-line-per-entry CSV to proper semicolon-separated format                                                                 |
+| [`csvreader.py`](csvreader.py)                                       | Minimal educational CSV parser class                                                                                                |
+| [`omitlines.py`](omitlines.py)                                       | Print every Nth line from a text file                                                                                               |
 
 Dictionaries scraped: SpanishDict, DixOsola (ES↔DE, ES↔EN), dict.cc, German/English Wiktionary, Oxford Dictionary.
+
+The Cervantes scraper needs `beautifulsoup4` (declared in `pyproject.toml`); see [`wordanalyzer/README.md`](wordanalyzer/README.md) for usage, flags, and the curated lexicon.
 
 ## Finance tools
 

@@ -1,0 +1,37 @@
+# wordanalyzer
+
+Vocabulary tooling for Spanish, English, and German study lists.
+
+## Cervantes vocabulary exporter
+
+`cervantes-vocab.py` scrapes the Instituto Cervantes Plan Curricular
+"Nociones específicas" inventories for A1–A2 and B1–B2 and exports one
+merged CSV. It needs `beautifulsoup4`, declared in the repository
+`pyproject.toml`.
+
+```bash
+uv run wordanalyzer/cervantes-vocab.py --out cervantes-vocab.csv
+uv run wordanalyzer/cervantes-vocab.py --offline --out -
+```
+
+The scraper caches the source pages under `~/.cache/cervantes-vocab`,
+expands `~` slots, slash alternatives and parenthetical variants, keeps
+multiword compounds such as `sin embargo` intact, merges duplicate terms,
+and joins their notion labels. It attaches `el/la/los/las` using suffix
+rules plus `cervantes-lexicon.tsv`, then removes function words and a
+curated Spain-only blocklist.
+
+CSV columns: `term,levels,notions`. Notions are ordered A1 → A2 → B1 → B2,
+then by notion number as a proxy for meaning frequency.
+
+`cervantes-lexicon.tsv` is the editable configuration: stopwords,
+Spain-only terms, proper nouns, adjectives, and gender exceptions. Pass
+`--no-articles`, `--no-spain-filter`, or `--keep-stopwords` to disable
+individual steps.
+
+The source has no frequency, gender, or regional labels, so gender and
+regional filtering are heuristic. Extend the lexicon as needed.
+
+The directory also contains the older modular analyzer (`wordanalyzer.py`,
+`arguments.py`, `translators.py`, `utils.py`) and the `wordlist_*.py`
+collections.

@@ -1,0 +1,999 @@
+#!/usr/bin/env python3
+"""Scrape the Instituto Cervantes Plan Curricular vocabulary inventories.
+
+Exports the "Nociones específicas" inventories for A1-A2 and B1-B2 to a
+single CSV file.  The lists are thematic, not frequency lists: a term can
+appear under several notions and at several levels.  Duplicate rows are
+merged and their notion labels are joined with commas.
+
+The source pages do not tag gender, part of speech, regional usage, or
+frequency.  This script reconstructs those where possible:
+
+* Gender/article: suffix rules plus an editable exception lexicon.  A noun
+  with genuinely ambiguous gender (``el capital`` / ``la capital``) is
+  emitted as two separate terms.  See ``cervantes-lexicon.tsv``.
+* Meanings: the notion labels are the only sense information in the source.
+  They are ordered by level (A1, A2, B1, B2) and then by notion number as a
+  stand-in for "most common meaning first".
+* Spain-only vocabulary: removed through an explicit blocklist in the
+  lexicon, because the source has no regional labels.
+* Dummy words: function words such as ``y``, ``o``, ``el``, ``la``, ``no``
+  and ``sí`` are removed through the same lexicon.
+* Compound terms: spaces are never split, so ``sin embargo`` and
+  ``sino que`` stay single terms.
+
+Usage:
+    ./cervantes-vocab.py --out cervantes-vocab.csv
+    ./cervantes-vocab.py --offline --out -
+
+Requires beautifulsoup4.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import itertools
+import re
+import sys
+import unicodedata
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from bs4 import BeautifulSoup
+
+SOURCES = {
+    "a1-a2": (
+        "https://cvc.cervantes.es/ensenanza/biblioteca_ele/plan_curricular/"
+        "niveles/09_nociones_especificas_inventario_a1-a2.htm"
+    ),
+    "b1-b2": (
+        "https://cvc.cervantes.es/ensenanza/biblioteca_ele/plan_curricular/"
+        "niveles/09_nociones_especificas_inventario_b1-b2.htm"
+    ),
+}
+
+LEVEL_ORDER = {"A1": 0, "A2": 1, "B1": 2, "B2": 3}
+DEFAULT_LEXICON = Path(__file__).with_name("cervantes-lexicon.tsv")
+USER_AGENT = "cervantes-vocab/1.0 (personal Spanish vocabulary study list)"
+MAX_VARIANTS = 400
+
+ARTICLE_PREFIXES = (
+    "el ",
+    "la ",
+    "los ",
+    "las ",
+    "un ",
+    "una ",
+    "unos ",
+    "unas ",
+    "lo ",
+    "al ",
+    "del ",
+    "el/la ",
+    "los/las ",
+)
+
+# Notions whose bare single-word entries are mostly adjectives.  In these
+# notions an unknown word is left without an article unless the lexicon marks
+# it as a noun or it has a strong nominal suffix.
+ADJECTIVAL_NOTION_MARKERS = ("característica", "características", "carácter")
+
+STRONG_NOUN_SUFFIXES = (
+    "ción",
+    "sión",
+    "gión",
+    "xión",
+    "dad",
+    "tad",
+    "tud",
+    "umbre",
+    "encia",
+    "ancia",
+    "anza",
+    "ismo",
+    "miento",
+    "ura",
+    "eza",
+    "ía",
+    "idad",
+    "itis",
+    "sis",
+    "grafía",
+    "logía",
+    "ería",
+)
+
+# Nouns and adjectives that look like infinitives.  Without this list a term
+# such as "lugar" would be treated as a verb and lose its article.
+NON_VERB_WORDS = frozenset(
+    {
+        "lugar",
+        "mar",
+        "bar",
+        "par",
+        "azar",
+        "azúcar",
+        "alfiler",
+        "alquiler",
+        "cadáver",
+        "cáncer",
+        "dólar",
+        "máster",
+        "póster",
+        "hámster",
+        "revólver",
+        "elixir",
+        "hogar",
+        "taller",
+        "mujer",
+        "carácter",
+        "láser",
+        "líder",
+        "mártir",
+        "altar",
+        "collar",
+        "pilar",
+        "pulgar",
+        "particular",
+        "familiar",
+        "escolar",
+        "popular",
+        "militar",
+        "nuclear",
+        "solar",
+        "lunar",
+        "polar",
+        "rectangular",
+        "similar",
+        "ejemplar",
+        "celular",
+        "molecular",
+        "muscular",
+        "vascular",
+        "circular",
+        "angular",
+        "triangular",
+        "espectacular",
+        "peculiar",
+        "singular",
+        "regular",
+        "irregular",
+        "secular",
+        "insular",
+        "peninsular",
+        "orbital",
+        "digital",
+        "virtual",
+        "espacial",
+        "comercial",
+        "oficial",
+        "artificial",
+        "financiero",
+    }
+)
+
+# Words ending in -s that are singular.  Used to avoid treating "mes" as a
+# plural and to keep forms such as "país" singular.
+SINGULAR_S_WORDS = frozenset(
+    {
+        "mes",
+        "gas",
+        "caos",
+        "paraguas",
+        "cumpleaños",
+        "sacacorchos",
+        "abrebotellas",
+        "abrelatas",
+        "lavavajillas",
+        "microondas",
+        "rompecabezas",
+        "lunes",
+        "martes",
+        "miércoles",
+        "jueves",
+        "viernes",
+        "virus",
+        "cactus",
+        "atlas",
+        "tenis",
+        "tos",
+        "res",
+        "diabetes",
+        "dosis",
+        "crisis",
+        "tesis",
+        "síntesis",
+        "análisis",
+        "hipótesis",
+        "énfasis",
+        "paréntesis",
+        "génesis",
+        "autobús",
+        "país",
+        "inglés",
+        "francés",
+        "interés",
+        "estrés",
+        "compás",
+        "revés",
+        "través",
+    }
+)
+
+# Heteronyms whose article changes the meaning.  The notion keywords decide
+# which sense a row belongs to; if nothing matches, both articles are emitted.
+SENSE_GENDER_RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "capital": (
+        ("f", ("geografía", "ciudad", "país", "espacio", "política", "gobierno")),
+        ("m", ("economía", "finanzas", "bolsa", "dinero", "comercio", "empresa", "renta")),
+    ),
+    "radio": (
+        ("f", ("televisión", "prensa", "comunicación", "medio", "objeto", "doméstico", "aparato")),
+        ("m", ("matemática", "física", "geometría")),
+    ),
+    "cometa": (
+        ("m", ("universo", "espacio", "astronomía", "cielo")),
+        ("f", ("juego", "juguete", "niño", "infancia")),
+    ),
+    "cura": (
+        ("m", ("religión", "iglesia", "sacerdote")),
+        ("f", ("medicina", "salud", "enfermedad", "remedio")),
+    ),
+    "corte": (
+        ("m", ("herida", "traumatismo", "estética", "pelo")),
+        ("f", ("justicia", "ley", "tribunal", "realeza", "religión")),
+    ),
+    "frente": (
+        ("f", ("cuerpo", "parte", "cara", "cabeza")),
+        ("m", ("militar", "guerra", "ejército", "política", "meteorología")),
+    ),
+    "parte": (
+        (
+            "m",
+            (
+                "clima",
+                "tiempo",
+                "meteorolog",
+                "informe",
+                "noticia",
+                "televisión",
+                "radio",
+                "prensa",
+            ),
+        ),
+        ("f", ("cuerpo", "componente", "lugar", "parte")),
+    ),
+    "policía": (
+        ("f", ("servicio", "protección", "seguridad", "tráfico", "municipal", "institución")),
+        ("c", ("profesión", "cargo", "persona", "oficio")),
+    ),
+    "guía": (
+        ("m", ("turíst",)),
+        ("c", ("persona", "profesión", "cargo")),
+        ("f", ("libro", "manual", "información", "teléfono", "turística")),
+    ),
+    "pendiente": (
+        ("m", ("joya", "adorno", "accesorio")),
+        ("f", ("terreno", "montaña", "inclinación", "cuesta")),
+    ),
+    "cólera": (
+        ("m", ("enfado", "ira", "emoción")),
+        ("f", ("enfermedad", "medicina", "salud")),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class RawItem:
+    text: str
+    level: str
+    notion: str
+    notion_order: tuple[int, ...]
+
+
+@dataclass
+class TermRecord:
+    term: str
+    levels: set[str] = field(default_factory=set)
+    notions: dict[str, int] = field(default_factory=dict)
+
+    def add(self, item: RawItem) -> None:
+        self.levels.add(item.level)
+        level_rank = LEVEL_ORDER[item.level]
+        self.notions[item.notion] = min(self.notions.get(item.notion, level_rank), level_rank)
+
+
+@dataclass(frozen=True)
+class Lexicon:
+    stopwords: frozenset[str]
+    spain: frozenset[str]
+    nouns: frozenset[str]
+    adjectives: frozenset[str]
+    proper: frozenset[str]
+    gender: dict[str, str]
+
+
+def load_lexicon(path: Path) -> Lexicon:
+    """Load the tab-separated lexicon of words and rule kinds."""
+    stopwords: set[str] = set()
+    spain: set[str] = set()
+    nouns: set[str] = set()
+    adjectives: set[str] = set()
+    proper: set[str] = set()
+    gender: dict[str, str] = {}
+
+    with path.open(encoding="utf-8") as handle:
+        for lineno, raw_line in enumerate(handle, 1):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) < 2:
+                raise ValueError(f"{path}:{lineno}: expected WORD<TAB>KIND")
+            word = fields[0].strip().lower()
+            kind = fields[1].strip().lower()
+            if kind == "stopword":
+                stopwords.add(word)
+            elif kind == "spain":
+                spain.add(word)
+            elif kind == "noun":
+                nouns.add(word)
+            elif kind == "adjective":
+                adjectives.add(word)
+            elif kind == "proper":
+                proper.add(word)
+            elif kind.startswith("gender:"):
+                value = kind.removeprefix("gender:")
+                if value not in {"m", "f", "c", "mf", "f-el"}:
+                    raise ValueError(f"{path}:{lineno}: unknown gender {value!r}")
+                previous = gender.get(word)
+                if previous is not None and previous != value:
+                    raise ValueError(
+                        f"{path}:{lineno}: conflicting gender for {word!r}: "
+                        f"{previous!r} vs {value!r}"
+                    )
+                gender[word] = value
+            else:
+                raise ValueError(f"{path}:{lineno}: unknown kind {kind!r}")
+
+    return Lexicon(
+        stopwords=frozenset(stopwords),
+        spain=frozenset(spain),
+        nouns=frozenset(nouns),
+        adjectives=frozenset(adjectives),
+        proper=frozenset(proper),
+        gender=gender,
+    )
+
+
+def clean_caption(text: str) -> str:
+    """Return the notion label without cross-references or stray brackets."""
+    text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"\s*\[.*$", "", text, flags=re.DOTALL)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def parse_notion_order(notion: str) -> tuple[int, ...]:
+    match = re.match(r"^(\d+(?:\.\d+)*)\.", notion)
+    if not match:
+        return (999,)
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def parse_inventory(html: str) -> list[RawItem]:
+    """Parse one Cervantes inventory page into raw vocabulary items."""
+    soup = BeautifulSoup(html, "html.parser")
+    items: list[RawItem] = []
+
+    for table in soup.find_all("table"):
+        caption = table.find("caption")
+        if caption is None:
+            continue
+        caption_text = caption.get_text(" ", strip=True)
+        if "[-]" in caption_text:
+            continue
+        notion = clean_caption(caption_text)
+        if not notion or notion.endswith("."):
+            continue
+
+        header_row = table.find("thead")
+        if header_row is None:
+            continue
+        levels = [cell.get_text(" ", strip=True) for cell in header_row.find_all("th")]
+        if not levels or any(level not in LEVEL_ORDER for level in levels):
+            continue
+
+        body = table.find("tbody")
+        if body is None:
+            continue
+        notion_order = parse_notion_order(notion)
+
+        for row in body.find_all("tr", recursive=False):
+            cells = row.find_all("td", recursive=False)
+            for column, cell in enumerate(cells):
+                if column >= len(levels):
+                    continue
+                level = levels[column]
+                for entry in cell.find_all("li"):
+                    # Subheadings such as "10.2.1. Tipos" contain a nested
+                    # list.  The heading itself is not a vocabulary item.
+                    if entry.find(["ul", "ol"]) is not None:
+                        continue
+                    text = entry.get_text(" ", strip=True)
+                    if not text or re.match(r"^\d+(?:\.\d+)*\.?$", text):
+                        continue
+                    items.append(RawItem(text, level, notion, notion_order))
+
+    return items
+
+
+def split_top_level(text: str, separator: str = ",") -> list[str]:
+    """Split on a separator that is not inside brackets or parentheses."""
+    parts: list[str] = []
+    buffer: list[str] = []
+    depth = 0
+    for char in text:
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth = max(0, depth - 1)
+        if char == separator and depth == 0:
+            parts.append("".join(buffer))
+            buffer = []
+        else:
+            buffer.append(char)
+    parts.append("".join(buffer))
+    return [part.strip() for part in parts if part.strip()]
+
+
+def expand_parentheses(text: str) -> list[str]:
+    """Expand optional parenthesised fragments into variants."""
+    start = text.find("(")
+    if start == -1:
+        return [text]
+
+    depth = 0
+    end = -1
+    for index in range(start, len(text)):
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+
+    if end == -1:
+        # Broken markup in the source, e.g. "Documento Nacional de Identidad (".
+        return expand_parentheses(text[:start] + text[start + 1 :])
+
+    prefix = text[:start]
+    inner = text[start + 1 : end].strip()
+    suffix = text[end + 1 :]
+    if len(inner) >= 2 and inner.isupper() and inner.isalpha() and " " not in inner:
+        # "Instituto Nacional de Empleo (INEM)" is an expansion, not an
+        # optional fragment: emit the full name and the acronym separately.
+        variants = [prefix + suffix, inner]
+    else:
+        variants = [prefix + inner + suffix, prefix + suffix]
+    expanded: list[str] = []
+    for variant in variants:
+        expanded.extend(expand_parentheses(variant))
+    return expanded
+
+
+def split_alternatives(text: str) -> list[str]:
+    return [part.strip() for part in text.split("/") if part.strip()]
+
+
+def expand_slash_without_tilde(text: str) -> list[str]:
+    """Expand a slash group that is not anchored by a tilde.
+
+    The source contains only a handful of these.  They are either word-level
+    alternatives ("principal/secundario") or a single alternative that shares
+    a prefix/suffix with a multiword alternative ("estar roto/estropeado",
+    "padre/hijo adoptivo").
+    """
+    parts = split_alternatives(text)
+    if len(parts) == 1:
+        return parts
+    if len(parts) != 2:
+        return parts
+
+    left, right = parts
+    left_words = left.split()
+    right_words = right.split()
+
+    if len(left_words) == 1 and len(right_words) > 1:
+        suffix = " ".join(right_words[1:])
+        return [f"{left} {suffix}", right]
+    if len(left_words) > 1 and len(right_words) == 1:
+        prefix = " ".join(left_words[:-1])
+        return [left, f"{prefix} {right}"]
+    if len(left_words) == 1 and len(right_words) == 1:
+        return [left, right]
+
+    if left_words[0].lower() == right_words[0].lower():
+        prefix = left_words[0]
+        return [left, prefix + " " + " ".join(right_words[1:])]
+    if left_words[-1].lower() == right_words[-1].lower():
+        prefix = " ".join(left_words[:-1])
+        return [left, prefix + " " + right_words[-1]]
+    return [left, right]
+
+
+def expand_slashes(text: str) -> list[str]:
+    """Expand ``~``-anchored alternation groups and plain slash groups."""
+    if "~" in text:
+        chunks = [chunk.strip() for chunk in text.split("~")]
+        chunks = [chunk for chunk in chunks if chunk]
+        groups = [split_alternatives(chunk) for chunk in chunks]
+        variants = [" ".join(combination) for combination in itertools.product(*groups)]
+        return variants[:MAX_VARIANTS]
+    if "/" in text:
+        return expand_slash_without_tilde(text)
+    return [text]
+
+
+def normalize_term(text: str) -> str:
+    text = unicodedata.normalize("NFC", text)
+    text = text.replace("~", " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    text = text.strip(" ,;.:-–—")
+    text = re.sub(r"\s+([,;.:])", r"\1", text)
+    return text
+
+
+def is_valid_term(term: str, *, allow_single: bool = False) -> bool:
+    if not allow_single and len(term) < 2:
+        return False
+    if any(char in term for char in "[]{}<>+()"):
+        return False
+    return any(char.isalpha() for char in term)
+
+
+def expand_entry(text: str, *, allow_single: bool = False) -> list[str]:
+    """Turn one raw list item into concrete, space-preserving terms."""
+    results: list[str] = []
+    for part in split_top_level(text):
+        for parenthesised in expand_parentheses(part):
+            for term in expand_slashes(parenthesised):
+                normalized = normalize_term(term)
+                if is_valid_term(normalized, allow_single=allow_single):
+                    results.append(normalized)
+    return list(dict.fromkeys(results))
+
+
+def strip_leading_article(term: str) -> str:
+    lowered = term.lower()
+    for prefix in ARTICLE_PREFIXES:
+        if lowered.startswith(prefix):
+            return term[len(prefix) :]
+    return term
+
+
+def is_dummy(term: str, lexicon: Lexicon) -> bool:
+    bare = strip_leading_article(term).lower()
+    if " " in bare:
+        return False
+    if bare in lexicon.adjectives or bare in lexicon.nouns:
+        return False
+    return bare in lexicon.stopwords
+
+
+def is_spain_only(term: str, lexicon: Lexicon) -> bool:
+    bare = strip_leading_article(term).lower()
+    tokens = re.findall(r"[a-záéíóúüñ]+", bare)
+    for token in tokens:
+        if token in lexicon.spain:
+            return True
+        if token.endswith("es") and token[:-2] in lexicon.spain:
+            return True
+        if token.endswith("s") and token[:-1] in lexicon.spain:
+            return True
+    return False
+
+
+def is_verb_word(word: str) -> bool:
+    lowered = word.lower()
+    if lowered.endswith("se") and is_verb_word(lowered[:-2]):
+        return True
+    return lowered.endswith(("ar", "er", "ir", "ír")) and lowered not in NON_VERB_WORDS
+
+
+def has_strong_nominal_suffix(word: str) -> bool:
+    return word.lower().endswith(STRONG_NOUN_SUFFIXES)
+
+
+def is_adjectival_notion(notion: str) -> bool:
+    lowered = notion.lower()
+    return any(marker in lowered for marker in ADJECTIVAL_NOTION_MARKERS)
+
+
+def is_noun_word(word: str, notion: str, lexicon: Lexicon) -> bool:
+    lowered = word.lower()
+    if lowered in lexicon.stopwords:
+        return False
+    if is_verb_word(lowered):
+        return False
+    if lowered.endswith("mente"):
+        return False
+    if lowered in lexicon.adjectives:
+        return False
+    if lowered in lexicon.nouns or lowered in lexicon.gender:
+        return True
+    if is_adjectival_notion(notion):
+        return has_strong_nominal_suffix(lowered)
+    return True
+
+
+def lower_first_letter(term: str) -> str:
+    if term and term[0].isupper():
+        return term[0].lower() + term[1:]
+    return term
+
+
+def is_proper(term: str, lexicon: Lexicon) -> bool:
+    """True only when the whole term is a known proper noun.
+
+    A phrase that merely contains one ("comida de Navidad", "dirección de
+    Internet") is still a common-noun phrase and needs its article.
+    """
+    return term.casefold() in lexicon.proper
+
+
+def is_plural_form(word: str, lexicon: Lexicon) -> bool:
+    lowered = word.lower()
+    if lowered in SINGULAR_S_WORDS:
+        return False
+    if lowered.endswith(("ís", "és", "ás", "ós", "ús", "is")):
+        return False
+    return lowered.endswith("s") and len(lowered) > 2
+
+
+def singular_candidates(word: str) -> list[str]:
+    lowered = word.lower()
+    candidates: list[str] = []
+    if lowered.endswith("es"):
+        candidates.append(lowered[:-2])
+    if lowered.endswith("s"):
+        candidates.append(lowered[:-1])
+    return candidates
+
+
+def suffix_gender(word: str) -> str | None:
+    lowered = word.lower()
+    if lowered in {"día", "tranvía", "mapa", "planeta", "problema", "tema", "idioma", "sistema"}:
+        return "m"
+    if lowered.endswith(("ción", "sión", "gión", "xión")):
+        return "f"
+    if lowered.endswith(("dad", "tad", "tud", "umbre")):
+        return "f"
+    if lowered.endswith(("encia", "ancia")):
+        return "f"
+    if lowered.endswith("anza"):
+        return "f"
+    if lowered.endswith("ismo") or lowered.endswith("miento"):
+        return "m"
+    if lowered.endswith(("eza", "ura", "itis", "sis", "grafía", "logía", "ía")):
+        return "f"
+    if lowered.endswith("o"):
+        return "m"
+    if lowered.endswith("a"):
+        return "f"
+    if lowered.endswith("e"):
+        return "m"
+    return "m"
+
+
+def guess_genders(word: str, context: str, lexicon: Lexicon) -> list[str]:
+    """Return one or more genders, or an empty list when no article is safe.
+
+    ``context`` combines the notion label and the full term, so a sense rule
+    can key on either ("policía de tráfico" vs. the bare notion "Sistema de
+    transporte").
+    """
+    lowered = word.lower()
+
+    rule = SENSE_GENDER_RULES.get(lowered)
+    if rule is not None:
+        context_lower = context.lower()
+        for gender, keywords in rule:
+            if any(keyword in context_lower for keyword in keywords):
+                return [gender]
+        return ["m", "f"]
+
+    explicit = lexicon.gender.get(lowered)
+    if explicit is not None:
+        if explicit == "mf":
+            return ["m", "f"]
+        return [explicit]
+
+    if is_plural_form(lowered, lexicon):
+        for candidate in singular_candidates(lowered):
+            candidate_gender = lexicon.gender.get(candidate)
+            if candidate_gender is not None:
+                if candidate_gender == "mf":
+                    return ["m", "f"]
+                return [candidate_gender]
+        if lowered.endswith("as"):
+            return ["f"]
+        if lowered.endswith("os"):
+            return ["m"]
+        if lowered.endswith("es"):
+            return ["m"]
+
+    return [suffix_gender(lowered)]
+
+
+def article_for(gender: str, plural: bool) -> str:
+    if gender == "c":
+        return "los/las" if plural else "el/la"
+    if gender == "mf":
+        raise ValueError("mf must be expanded before article selection")
+    feminine = gender.startswith("f")
+    if plural:
+        return "las" if feminine else "los"
+    if gender == "f-el":
+        return "el"
+    return "la" if feminine else "el"
+
+
+def find_head_noun(term: str, notion: str, lexicon: Lexicon) -> str | None:
+    words = term.split()
+    for word in words:
+        if is_noun_word(word, notion, lexicon):
+            return word
+    return None
+
+
+def agree_with_head(term: str, head: str, gender: str, plural: bool, lexicon: Lexicon) -> str:
+    """Agree an immediately following adjective with the head noun.
+
+    The source often writes a shared adjective after slash-separated nouns
+    ("obra/texto/concurso/revista/premio ~ literario"), or writes a feminine
+    adjective for a pair of nouns of different genders ("alimento/comida ~
+    pesada/ligera").  Only the word directly after the head is touched, so
+    phrases with an intervening preposition are left alone.
+    """
+    words = term.split()
+    try:
+        index = words.index(head)
+    except ValueError:
+        return term
+    if index + 1 >= len(words):
+        return term
+
+    adjective = words[index + 1]
+    lowered = adjective.lower()
+    if gender.startswith("f"):
+        if plural and lowered.endswith("os") and lowered in lexicon.adjectives:
+            words[index + 1] = adjective[:-2] + "as"
+        elif not plural and lowered.endswith("o") and lowered in lexicon.adjectives:
+            words[index + 1] = adjective[:-1] + "a"
+    elif gender == "m":
+        if plural and lowered.endswith("as") and (lowered[:-2] + "os") in lexicon.adjectives:
+            words[index + 1] = adjective[:-2] + "os"
+        elif not plural and lowered.endswith("a") and (lowered[:-1] + "o") in lexicon.adjectives:
+            words[index + 1] = adjective[:-1] + "o"
+    return " ".join(words)
+
+
+def add_articles(term: str, notion: str, lexicon: Lexicon) -> list[str]:
+    """Attach the definite article to noun terms, or return the term as is."""
+    lowered = term.lower()
+    if lowered.startswith(ARTICLE_PREFIXES):
+        return [term]
+    if is_proper(term, lexicon):
+        return [term]
+
+    words = term.split()
+    first = words[0].lower()
+    if first in lexicon.stopwords:
+        return [term]
+    if is_verb_word(first):
+        return [term]
+
+    head = find_head_noun(term, notion, lexicon)
+    if head is None:
+        return [term]
+
+    plural = is_plural_form(head, lexicon)
+    genders = guess_genders(head, f"{notion} {term}", lexicon)
+    if not genders:
+        return [term]
+    if len(genders) == 1:
+        term = agree_with_head(term, head, genders[0], plural, lexicon)
+
+    articles: list[str] = []
+    if len(words) > 1 and genders == ["m", "f"]:
+        # A multiword heteronym such as "guía turístico" or "parte
+        # meteorológico" already carries an adjective that agrees with one
+        # gender.  Use the common form instead of emitting a mismatched pair.
+        articles.append(article_for("c", plural))
+    else:
+        for gender in genders:
+            if gender == "mf":
+                articles.extend([article_for("m", plural), article_for("f", plural)])
+            else:
+                articles.append(article_for(gender, plural))
+    articles = list(dict.fromkeys(articles))
+    return [f"{article} {term}" for article in articles]
+
+
+def merge_items(
+    items: list[RawItem],
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    spain_filter: bool,
+    keep_stopwords: bool,
+) -> list[TermRecord]:
+    records: dict[str, TermRecord] = {}
+    for item in items:
+        for term in expand_entry(item.text, allow_single=keep_stopwords):
+            if not keep_stopwords and is_dummy(term, lexicon):
+                continue
+            if spain_filter and is_spain_only(term, lexicon):
+                continue
+            if not is_proper(term, lexicon):
+                term = lower_first_letter(term)
+            variants = add_articles(term, item.notion, lexicon) if articles else [term]
+            for variant in variants:
+                key = variant.casefold()
+                record = records.get(key)
+                if record is None:
+                    record = TermRecord(variant)
+                    records[key] = record
+                record.add(item)
+    return list(records.values())
+
+
+def sort_key(record: TermRecord) -> tuple[str, str]:
+    bare = strip_leading_article(record.term).casefold()
+    decomposed = unicodedata.normalize("NFKD", bare)
+    without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return (without_accents, record.term.casefold())
+
+
+def ordered_notions(record: TermRecord) -> list[str]:
+    return [
+        notion
+        for notion, _ in sorted(
+            record.notions.items(),
+            key=lambda pair: (pair[1], parse_notion_order(pair[0]), pair[0]),
+        )
+    ]
+
+
+def write_csv(records: list[TermRecord], stream) -> None:
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["term", "levels", "notions"])
+    for record in sorted(records, key=sort_key):
+        levels = sorted(record.levels, key=LEVEL_ORDER.__getitem__)
+        writer.writerow([record.term, ", ".join(levels), ", ".join(ordered_notions(record))])
+
+
+def fetch_source(key: str, url: str, cache_dir: Path, *, offline: bool, refresh: bool) -> str:
+    cache_path = cache_dir / f"{key}.htm"
+    if cache_path.exists() and not refresh:
+        cached = cache_path.read_text(encoding="utf-8")
+        if len(cached) >= 50000 and "<table" in cached:
+            return cached
+    if offline:
+        raise FileNotFoundError(f"offline mode, but {cache_path} has no usable copy")
+
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        html = response.read().decode("utf-8")
+    if len(html) < 50000 or "<table" not in html:
+        raise ValueError(f"refusing to cache {url}: response does not look like the inventory")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(html, encoding="utf-8")
+    print(f"downloaded {key} -> {cache_path}", file=sys.stderr)
+    return html
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Scrape the Instituto Cervantes Plan Curricular vocabulary inventories "
+            "(Nociones específicas, A1-A2 and B1-B2) and export merged CSV to stdout."
+        )
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        metavar="PATH",
+        help="write CSV to PATH instead of stdout",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=Path.home() / ".cache" / "cervantes-vocab",
+        metavar="DIR",
+        help="directory for downloaded HTML (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--lexicon",
+        type=Path,
+        default=DEFAULT_LEXICON,
+        metavar="TSV",
+        help="word/rule lexicon (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="use only cached HTML; fail if a page is missing",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="ignore cached HTML and download both pages again",
+    )
+    parser.add_argument(
+        "--no-articles",
+        action="store_true",
+        help="leave nouns without el/la/los/las",
+    )
+    parser.add_argument(
+        "--no-spain-filter",
+        action="store_true",
+        help="keep terms listed as Spain-only in the lexicon",
+    )
+    parser.add_argument(
+        "--keep-stopwords",
+        action="store_true",
+        help="keep dummy function words such as y, o, el, la, no, sí",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        lexicon = load_lexicon(args.lexicon)
+
+        items: list[RawItem] = []
+        for key, url in SOURCES.items():
+            html = fetch_source(
+                key,
+                url,
+                args.cache_dir,
+                offline=args.offline,
+                refresh=args.refresh,
+            )
+            page_items = parse_inventory(html)
+            print(f"parsed {len(page_items)} raw items from {key}", file=sys.stderr)
+            items.extend(page_items)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    records = merge_items(
+        items,
+        lexicon,
+        articles=not args.no_articles,
+        spain_filter=not args.no_spain_filter,
+        keep_stopwords=args.keep_stopwords,
+    )
+    print(f"merged into {len(records)} terms", file=sys.stderr)
+
+    try:
+        if args.out is None or str(args.out) == "-":
+            write_csv(records, sys.stdout)
+            return 0
+
+        with args.out.open("w", encoding="utf-8", newline="") as handle:
+            write_csv(records, handle)
+        print(f"wrote {len(records)} terms to {args.out}", file=sys.stderr)
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

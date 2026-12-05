@@ -12,6 +12,8 @@ dependencies = [
     # Same rable version as the hook's lockfile, for parser parity. This pin
     # does not enforce that sync; update it by hand when the hook re-locks.
     "rable==0.2.2",
+    # HTML parsing for wordanalyzer/cervantes-vocab.py.
+    "beautifulsoup4>=4.13.0",
 ]
 
 [project.scripts]
