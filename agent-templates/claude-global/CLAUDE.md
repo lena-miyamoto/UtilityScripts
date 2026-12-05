@@ -6,13 +6,15 @@
 
 Holds `env.ANTHROPIC_AUTH_TOKEN`. Never dump it, whole or partial — every tool, every agent, no exception.
 
-- Need one setting? Project the key, never the file: `jq -r '.env.ANTHROPIC_AUTH_TOKEN | if . then "set" else "unset" end' ~/.claude/settings.json`. Key _names_ fine: `jq -r 'paths(scalars) | join(".")' ~/.claude/settings.json`.
-- Never delegate the read to a subagent, paste the file into a prompt or agent brief, or write the value to a file, log, PR body, or issue.
+- Need one setting → project the key, never the file: `jq -r '.env.ANTHROPIC_AUTH_TOKEN | if . then "set" else "unset" end' ~/.claude/settings.json`. Key _names_ fine: `jq -r 'paths(scalars) | join(".")' ~/.claude/settings.json`.
+- Never delegate the read to a subagent, paste the file into a prompt or agent brief, or write the value to a file, log, PR body, issue.
 - **If it leaks anyway** → say so same turn, name the key, recommend rotating at provider. Never re-read.
 
 ## Hard rules
 
-- **Bash templates first, always.** Ad-hoc logic → Bash pipeline of CLI tools, not inline interpreter (`python3 -c`, `node -e`, `perl -e`, throwaway files) — hook auto-evaluates Bash; interpreter body opaque, forces review. Python/Node only when Bash can't express it.
+- **Bash templates first, always.** Ad-hoc logic → Bash pipeline of CLI tools, not inline interpreter (`python3 -c`, `node -e`, `perl -e`, throwaway files).
+  - Hook auto-evaluates Bash; interpreter body opaque, forces review.
+  - Python/Node only when Bash can't express it.
 - **Write redirects: literal safe path, not a variable.** Hook parses statically — can't resolve `$VAR` in `> "$BODY"` / `>> "$BODY"`; variable target = write-op escape, forces prompt even for allow-listed `awk`/`printf`. Use literal path hook sees as safe (`/dev/null`, `/tmp/…`).
 - `WebFetch` fails → retry with `wget`/`curl`, prefer `wget` if available.
 - Never invoke tools by absolute path (`/usr/local/bin/uv`). Always use bare command, rely on `PATH` (`uv`).
@@ -22,6 +24,13 @@ Holds `env.ANTHROPIC_AUTH_TOKEN`. Never dump it, whole or partial — every tool
 - **Never print the environment to model context.** `env`, `export -p`, `printenv`, `set`, `declare -p` dump secrets (`ANTHROPIC_AUTH_TOKEN`, tokens).
   - Probe scrubbed instead: `env -i`, `env -u VAR`, or controlled value (`X=1; export -p X`).
   - Redact output (`grep -E '^VAR='`, `sed 's/=.*/=<redacted>/'`, `wc -l`), never dump.
+- **Run every custom script through the memory-capped runner.** Any custom script you write or execute — Python, TypeScript/Node, `awk`, shell, another interpreter — must start through `$CLAUDE_CONFIG_DIR/scripts/run-limited.sh` (default `~/.claude/scripts/run-limited.sh`), e.g. `~/.claude/scripts/run-limited.sh python3 script.py`. Never run a custom script directly.
+  - Runner caps whole process tree at `MemAvailable` minus 2 GiB reserve (at least 2 GiB stays free); kills on overflow.
+  - Lower cap per run with `--max-memory <bytes>`; value above default ignored.
+- **Split the memory budget across parallel runs.** Start N custom scripts at once → calculate each cap yourself: `(MemAvailable - 2 GiB) / N`; `MemAvailable` in bytes from `awk '/^MemAvailable:/ {print $2 * 1024}' /proc/meminfo`; pass as `--max-memory`.
+  - Per-process share below 1 GiB → run fewer processes in parallel.
+  - Runner sees one process at a time, cannot account for siblings.
+- **Mind memory overflow in ad-hoc scripts.** Avoid loading whole files or large in-memory collections: `read()`/`readlines()`, `.split()` on huge input, `list`/`dict`/`set` of every record. Stream line-wise (`while IFS= read -r line`, generators, `awk`/`sed`). Bound collection size and per-record work. Uncertain → low `--max-memory` under the runner above.
 - **Never stage, unstage, commit, or push** unless explicitly demanded or allowed. Applies to skills and sub-agents too. Not asked → leave index and history untouched, report changes instead (preserves user's staged vs. unstaged diff boundary).
 - Never hand-pad markdown table cells to align columns; use static tooling if realignment is needed.
 
