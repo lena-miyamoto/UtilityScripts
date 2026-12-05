@@ -25,9 +25,9 @@ Holds `env.ANTHROPIC_AUTH_TOKEN`. Never dump it, whole or partial — every tool
   - Probe scrubbed instead: `env -i`, `env -u VAR`, or controlled value (`X=1; export -p X`).
   - Redact output (`grep -E '^VAR='`, `sed 's/=.*/=<redacted>/'`, `wc -l`), never dump.
 - **Run every custom script through the memory-capped runner.** Any custom script you write or execute — Python, TypeScript/Node, `awk`, shell, another interpreter — must start through `$CLAUDE_CONFIG_DIR/scripts/run-limited.sh` (default `~/.claude/scripts/run-limited.sh`), e.g. `~/.claude/scripts/run-limited.sh python3 script.py`. Never run a custom script directly.
-  - Runner caps whole process tree at `MemAvailable` minus 2 GiB reserve (at least 2 GiB stays free); kills on overflow.
+  - Runner caps the whole process tree at half of usable physical RAM: `min(usable - reserve, usable / 2)`, with `usable = MemAvailable - swap in use` and `reserve = max(2 GiB, MemTotal / 4)`. Swap never counts toward the budget; kills on overflow.
   - Lower cap per run with `--max-memory <bytes>`; value above default ignored.
-- **Split the memory budget across parallel runs.** Start N custom scripts at once → calculate each cap yourself: `(MemAvailable - 2 GiB) / N`; `MemAvailable` in bytes from `awk '/^MemAvailable:/ {print $2 * 1024}' /proc/meminfo`; pass as `--max-memory`.
+- **Split the memory budget across parallel runs.** Start N custom scripts at once → compute the default cap once with the formula above, divide it by N, and pass each share as `--max-memory`.
   - Per-process share below 1 GiB → run fewer processes in parallel.
   - Runner sees one process at a time, cannot account for siblings.
 - **Mind memory overflow in ad-hoc scripts.** Avoid loading whole files or large in-memory collections: `read()`/`readlines()`, `.split()` on huge input, `list`/`dict`/`set` of every record. Stream line-wise (`while IFS= read -r line`, generators, `awk`/`sed`). Bound collection size and per-record work. Uncertain → low `--max-memory` under the runner above.
