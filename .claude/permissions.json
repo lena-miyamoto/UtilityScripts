@@ -4,10 +4,10 @@
   "allow": {
     "Bash": [
       "^uv run lint$",
+      "^uv run lint-md$",
       "^uv lock --check$",
-      "^uv run (?:--offline )?ruff check(\\s|$)",
-      "^uv run (?:--offline )?rumdl check(\\s|$)",
-      "^uv run (?:--offline )?ruff format --check(\\s|$)",
+      "^uv run (?:--offline )?ruff (check|format)(\\s|$)",
+      "^uv run (?:--offline )?rumdl (check|fmt)(\\s|$)",
       "^(?:(sh|bash) -n )?\\.claude/scripts/bwrap-(?:pytest|vitest)\\.sh(\\s|$)"
     ],
     "Skill": ["^write-unit-test$"]
