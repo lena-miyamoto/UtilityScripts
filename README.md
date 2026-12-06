@@ -19,7 +19,7 @@ The [`statusline`](plugins/statusline/README.md) plugin is a TypeScript mod that
 claude plugin install statusline@lena-miyamoto
 ```
 
-The [`dev-utils`](plugins/dev-utils/README.md) plugin bundles the changeset-review, fix-application, and repo-optimization skills.
+The [`dev-utils`](plugins/dev-utils/README.md) plugin bundles the changeset-review, fix-application, atomic-commit, and repo-optimization skills.
 
 ```bash
 claude plugin install dev-utils@lena-miyamoto
