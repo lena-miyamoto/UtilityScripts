@@ -1,70 +1,48 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 
-# 0. Prepend trusted system dirs to PATH before any external helper runs, so a
-#    shim earlier on PATH cannot redirect bwrap, env, getent, id, cut, readlink,
-#    or dirname. Node and pnpm still resolve from the fnm entries later on the
-#    inherited PATH. Then read the host home directory from the passwd database,
-#    used as HOME in the sandbox.
-PATH="/usr/bin:/bin:$PATH"
-export PATH
+# Sandboxed vitest. bwrap is resolved to an absolute path and the bash
+# interpreter is invoked by absolute path (shebang), so neither is
+# PATH-resolved. The host helpers (getent, id, cut, readlink, dirname) resolve
+# with the trusted dirs pinned ahead of the ambient PATH; /usr/bin/env in the
+# exec line is absolute only so env itself cannot be PATH-shadowed. node and
+# pnpm are bound into the sandbox because its PATH is cleared.
+
+PATH="/usr/bin:/bin:$PATH"; export PATH
 HOST_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
-
-# 1. Resolve $0 to a canonical script path. The project checks below (package.json
-#    and vitest.config.js under the resolved repository root) enforce that the
-#    sandbox runs against this checkout, not wherever the script was invoked from.
-SCRIPT_PATH="$(readlink -f -- "$0")"
-SCRIPT_DIR="$(dirname -- "$SCRIPT_PATH")"
+SCRIPT_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd -P)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd -P)"
 
-# 2. Require this exact project: both the Node project file and the vitest config
-#    must exist under the resolved project directory.
-if [ ! -f "$REPO_ROOT/package.json" ] || [ ! -f "$REPO_ROOT/vitest.config.js" ]; then
+# Require this exact project: both the Node project file and the vitest config
+# must exist under the resolved project directory.
+if [[ ! -f "$REPO_ROOT/package.json" || ! -f "$REPO_ROOT/vitest.config.js" ]]; then
   printf 'Error: %s is not the UtilityScripts project.\n' "$REPO_ROOT" >&2
   exit 1
 fi
 
-# 3. Require an installed dependency tree. `pnpm run test` starts the direct
-#    dependency from node_modules; a missing tree means `pnpm install` was not run.
-#    node_modules is overlaid read-write, so it must resolve to the checkout's own
-#    tree rather than a symlink pointing elsewhere.
-VITEST_ENTRY="$REPO_ROOT/node_modules/vitest/vitest.mjs"
-if [ ! -d "$REPO_ROOT/node_modules" ] || [ ! -f "$VITEST_ENTRY" ]; then
+# Require an installed dependency tree. node_modules is overlaid read-write, so
+# it must resolve to the checkout's own tree rather than a symlink elsewhere.
+NODE_MODULES="$REPO_ROOT/node_modules"
+if [[ ! -f "$NODE_MODULES/vitest/vitest.mjs" ]]; then
   printf 'Error: vitest is not installed under %s (run pnpm install).\n' "$REPO_ROOT" >&2
   exit 1
 fi
-NODE_MODULES="$(readlink -f -- "$REPO_ROOT/node_modules")"
-if [ "$NODE_MODULES" != "$REPO_ROOT/node_modules" ]; then
-  printf 'Error: node_modules resolves outside the project: %s\n' "$NODE_MODULES" >&2
+if [[ "$(readlink -f -- "$NODE_MODULES")" != "$NODE_MODULES" ]]; then
+  printf 'Error: node_modules resolves outside the project: %s\n' \
+    "$(readlink -f -- "$NODE_MODULES")" >&2
   exit 1
 fi
 
-# 4. Use node, pnpm and bwrap from the current PATH, required to be absolute,
-#    regular executables.
-NODE_BIN="$(command -v node || true)"
-PNPM_BIN="$(command -v pnpm || true)"
-BWRAP_BIN="$(command -v bwrap || true)"
-for binary in "$NODE_BIN" "$PNPM_BIN" "$BWRAP_BIN"; do
-  case "$binary" in
-  /*) ;;
-  *)
-    printf 'Error: a required binary is not on PATH.\n' >&2
-    exit 1
-    ;;
-  esac
-  if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
-    printf 'Error: %s is not a regular executable.\n' "$binary" >&2
-    exit 1
-  fi
-done
-NODE_BIN="$(readlink -f -- "$NODE_BIN")"
-PNPM_BIN="$(readlink -f -- "$PNPM_BIN")"
-BWRAP_BIN="$(readlink -f -- "$BWRAP_BIN")"
+# node runs inside the sandbox; pnpm's home is bound too because the launcher
+# shim execs a payload stored below it under global/.
+command -v node >/dev/null || { printf 'Error: node is not on PATH.\n' >&2; exit 1; }
+NODE_BIN="$(readlink -f -- "$(command -v node)")"
 NODE_DIR="$(dirname -- "$NODE_BIN")"
-PNPM_DIR="$(dirname -- "$PNPM_BIN")"
+command -v pnpm >/dev/null || { printf 'Error: pnpm is not on PATH.\n' >&2; exit 1; }
+PNPM_HOME="${PNPM_HOME:-$HOST_HOME/.local/share/pnpm}"
 
-# 5. Block vitest flags that would bypass vitest.config.js or load project config
-#    from outside the sandbox.
+# Block vitest flags that would bypass vitest.config.js or load project config
+# from outside the sandbox.
 for arg in "$@"; do
   case "$arg" in
   -c | -c?* | --config* | -r | -r?* | --root* | --tsconfig* | --project*)
@@ -78,12 +56,22 @@ for arg in "$@"; do
   esac
 done
 
-# 6. Use env -i to strip all inherited host environment variables before starting bwrap.
-#    The repository is read-only except node_modules, which gets an in-memory overlay:
-#    vitest writes its config bundle and dependency cache below node_modules, and
-#    those writes must vanish instead of touching the checkout.
-exec env -i PATH=/usr/bin:/bin "$BWRAP_BIN" \
+command -v bwrap >/dev/null || { printf 'Error: bwrap is not on PATH.\n' >&2; exit 1; }
+BWRAP_BIN="$(readlink -f -- "$(command -v bwrap)")"
+
+# Sandbox hardening: deny nested user namespaces (the preferred primitive for
+# kernel privilege-escalation exploits) and bound the writable tmpfs mounts so
+# a misbehaving or malicious test cannot exhaust host RAM. /dev is remounted
+# read-only (device nodes still open for I/O) so its half-of-RAM tmpfs cannot
+# be filled; the bounded /tmp and /dev/shm mounts stay writable, and
+# node_modules stays writable too through --tmp-overlay below.
+TMP_TMPFS_SIZE=$((1 * 1024 * 1024 * 1024)) # 1 GiB
+SHM_TMPFS_SIZE=$((256 * 1024 * 1024))      # 256 MiB
+
+exec /usr/bin/env -i PATH=/usr/bin:/bin "$BWRAP_BIN" \
   --unshare-all \
+  --unshare-user \
+  --disable-userns \
   --die-with-parent \
   --new-session \
   --clearenv \
@@ -93,17 +81,18 @@ exec env -i PATH=/usr/bin:/bin "$BWRAP_BIN" \
   --ro-bind /bin /bin \
   --ro-bind-try /sbin /sbin \
   --ro-bind-try /etc/localtime /etc/localtime \
-  --tmpfs /tmp \
+  --size "$TMP_TMPFS_SIZE" --tmpfs /tmp \
   --ro-bind "$NODE_BIN" "$NODE_BIN" \
-  --ro-bind "$PNPM_DIR" "$PNPM_DIR" \
+  --ro-bind-try "$PNPM_HOME" "$PNPM_HOME" \
   --ro-bind "$REPO_ROOT" "$REPO_ROOT" \
   --overlay-src "$NODE_MODULES" \
   --tmp-overlay "$NODE_MODULES" \
   --proc /proc \
   --dev /dev \
-  --tmpfs /dev/shm \
+  --size "$SHM_TMPFS_SIZE" --tmpfs /dev/shm \
+  --remount-ro /dev \
   --chdir "$REPO_ROOT" \
   --setenv HOME "$HOST_HOME" \
-  --setenv PATH "$NODE_DIR:$PNPM_DIR:/usr/local/bin:/usr/bin:/bin" \
+  --setenv PATH "$NODE_DIR:$PNPM_HOME/bin:/usr/local/bin:/usr/bin:/bin" \
   --setenv TMPDIR /tmp \
-  "$PNPM_BIN" run test "$@"
+  pnpm run test "$@"
