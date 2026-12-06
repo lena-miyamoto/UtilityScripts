@@ -24,17 +24,44 @@ phrases (`la ropa de cama`, `reservar un billete de autobús`) with their
 component headwords and folds the compound's levels and notions into each
 component. Pass `--keep-compounds` to keep those phrases intact.
 
-`--split-noun-compounds` also splits the remaining noun phrases of the form
-`la tienda de campaña` at every `de`/`del` boundary, folding levels and
-notions into each component. Phrases containing `en`, `con`, `para`, `por`,
-or `sin` are kept whole, as are proper names, source artifacts, and fixed
-expressions listed in `NOUN_COMPOUND_SKIP`.
+After that, the remaining multiword terms are split into their component
+headwords. Verb phrases are split at the verb/object boundary, dropping any
+preposition before the object (`abrir el buzón` -> `abrir`, `el buzón`);
+noun phrases are split at `de`/`del` boundaries and
+after their head noun (`el abogado criminalista` -> `el abogado`,
+`el/la criminalista`; `la agencia de viajes` -> `la agencia`, `los viajes`).
+This also covers phrases with a secondary preposition (`el alimento rico en
+calcio` -> `el alimento`, `rico`, `el calcio`; `la habitación con baño` ->
+`la habitación`, `el baño`). Fixed expressions (`FIXED_PHRASE_SKIP`), proper
+names, and `NOUN_COMPOUND_SKIP` entries stay whole. Malformed source artifacts
+listed in `DROP_TERMS` are removed. `--keep-compounds` also disables this
+stage.
+
+`--split-noun-compounds` also runs a `de`-phrase splitter that breaks
+proper-name phrases the default collocation split leaves whole
+(`la comida de Navidad` -> `la comida`, `Navidad`; `el ministro de Asuntos
+Exteriores` -> `el ministro`, `los asuntos exteriores`). Phrases listed in
+`NOUN_COMPOUND_SKIP` stay whole.
+
+Gendered adjective variants are merged: when both forms exist as bare
+terms, the feminine one is folded into the masculine (`adoptiva` -> `adoptivo`,
+`blancas` -> `blancos`), combining their levels and notion labels. Feminine-only
+adjectives stay as they are. The stage is skipped with `--no-articles`, where
+nouns and adjectives cannot be told apart safely.
+
+Masculine and feminine person nouns are merged too: `el veterinario` +
+`la veterinaria` -> `el/la veterinario, -a`, and `el actor` + `la actriz` ->
+`el/la actor, -triz`, again combining levels and notions. Only pairs whose bare
+forms are marked `person` in the lexicon are merged, because stem-alike
+inanimates (`la oliva` / `el olivo`, `la cereza` / `el cerezo`) must stay apart.
+This stage is also skipped with `--no-articles`.
 
 CSV columns: `term,levels,notions`. Notions are ordered A1 → A2 → B1 → B2,
 then by notion number as a proxy for meaning frequency.
 
 `cervantes-lexicon.tsv` is the editable configuration: stopwords,
-Spain-only terms, proper nouns, adjectives, and gender exceptions. The
+Spain-only terms, proper nouns, adjectives, person nouns for the gendered
+merge, and gender exceptions. The
 semi-duplicate families are curated in `COMPOUND_FAMILIES` at the top of
 the script. Pass `--no-articles`, `--no-spain-filter`, `--keep-stopwords`,
 or `--keep-compounds` to disable individual steps, or

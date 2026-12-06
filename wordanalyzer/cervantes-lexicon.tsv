@@ -9,6 +9,7 @@
 #   proper        proper noun: keep case, never add an article
 #   noun          noun override (useful in adjective-heavy notions)
 #   adjective     adjective: never add an article
+#   person        person noun whose gendered forms may be merged (el/la X, -a)
 #   gender:m      masculine noun
 #   gender:f      feminine noun
 #   gender:c      common-gender person noun (el/la)
@@ -1170,10 +1171,12 @@ ciclista	gender:c
 comunista	gender:c
 conferenciante	gender:c
 creyente	gender:c
+criminalista	gender:c
 ecologista	gender:c
 economista	gender:c
 especialista	gender:c
 guionista	gender:c
+laboralista	gender:c
 novelista	gender:c
 oculista	gender:c
 practicante	gender:c
@@ -1187,6 +1190,26 @@ terrorista	gender:c
 vicepresidente	gender:c
 vigilante	gender:c
 votante	gender:c
+
+### Person nouns with gendered variants ------------------------------------
+# Both the masculine and the feminine form must be listed; the pair is then
+# folded into "el/la <masculine>, -<ending>".  Only list true person nouns:
+# stem-alike inanimates (oliva/olivo, cereza/cerezo) must stay unmarked.
+
+actor	person
+actriz	person
+chica	person
+chico	person
+enfermera	person
+enfermero	person
+niña	person
+niño	person
+novia	person
+novio	person
+señor	person
+señora	person
+veterinaria	person
+veterinario	person
 
 ### Additional proper nouns ------------------------------------------------
 
@@ -1274,3 +1297,27 @@ ministerio de defensa	proper
 instituto cervantes	proper
 vía láctea	proper
 sagradas escrituras	proper
+íntimo	adjective
+doble	adjective
+bici	gender:f
+bus	gender:m
+camarero	gender:m
+campeón	gender:m
+subcampeón	gender:m
+ingeniero	gender:m
+empresariales	proper
+medio	adjective
+televisión	gender:f
+pensión	gender:f
+ficción	gender:f
+robot	gender:m
+total	adjective
+web	gender:f
+frío	gender:m
+alta	gender:m
+baja	gender:f
+regular	adjective
+gratis	adjective
+individual	adjective
+informado	adjective
+fatal	adjective

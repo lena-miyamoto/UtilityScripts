@@ -19,16 +19,26 @@ frequency.  This script reconstructs those where possible:
   lexicon, because the source has no regional labels.
 * Dummy words: function words such as ``y``, ``o``, ``el``, ``la``, ``no``
   and ``sí`` are removed through the same lexicon.
-* Compound terms: spaces are never split, so ``sin embargo`` and
-  ``sino que`` stay single terms.
 * Semi-duplicates: curated families such as ``la ropa de cama`` are replaced
   by their headwords (``la ropa``, ``la cama``), and the compound's levels and
   notions are folded into each component.  Pass ``--keep-compounds`` to keep
   the phrases intact.
-* Noun compounds: ``--split-noun-compounds`` additionally splits the remaining
-  phrases of the form ``la tienda de campaña`` into their component terms.
-  Phrases containing ``en``, ``con``, ``para``, ``por``, or ``sin`` are kept
-  whole, as are proper names, source artifacts, and fixed expressions.
+* Collocations: remaining multiword terms are split into their component
+  headwords (``abrir el buzón`` -> ``abrir``, ``el buzón``;
+  ``el abogado criminalista`` -> ``el abogado``, ``el/la criminalista``;
+  ``la agencia de viajes`` -> ``la agencia``, ``los viajes``; ``el alimento
+  rico en calcio`` -> ``el alimento``, ``rico``, ``el calcio``).  Fixed
+  expressions and proper names stay whole, as do the cases in
+  ``NOUN_COMPOUND_SKIP``.  Malformed source artifacts in ``DROP_TERMS`` are
+  removed.
+* Noun compounds: ``--split-noun-compounds`` also runs a ``de``-phrase
+  splitter that breaks proper-name phrases the default collocation split
+  leaves whole (``la comida de Navidad`` -> ``la comida``, ``Navidad``).
+* Gendered adjectives: a feminine form that also exists in the masculine
+  (``adoptiva``/``adoptivo``, ``trabajadora``/``trabajador``) is folded into
+  the masculine term.  Feminine-only adjectives stay as they are.  The stage
+  is skipped with ``--no-articles``, where nouns and adjectives cannot be
+  told apart safely.
 
 Usage:
     ./cervantes-vocab.py --out cervantes-vocab.csv
@@ -121,6 +131,9 @@ NON_VERB_WORDS = frozenset(
         "lugar",
         "mar",
         "bar",
+        "poder",
+        "primer",
+        "tercer",
         "par",
         "azar",
         "azúcar",
@@ -189,6 +202,7 @@ SINGULAR_S_WORDS = frozenset(
     {
         "mes",
         "gas",
+        "bus",
         "caos",
         "paraguas",
         "cumpleaños",
@@ -460,6 +474,9 @@ NOUN_COMPOUND_SKIP = frozenset(
         "la organización de las naciones unidas",
         "la empresa de trabajo temporal",
         "el espectáculo apto para mayores de 18 años",
+        "el espectáculo apto para todos los públicos",
+        "la programación apta para todos los públicos",
+        "la programación para todos los públicos",
         "la especie en peligro de extinción",
         "los países en vías de desarrollo",
         "la formación a cargo de la empresa",
@@ -467,6 +484,34 @@ NOUN_COMPOUND_SKIP = frozenset(
         "la parada de taxis",
         "las gafas de cerca",
         "las gafas de lejos",
+    }
+)
+
+# Malformed source artifacts: adjective phrases that the source's tilde
+# expansion turned into standalone terms with a wrong article, plus broken
+# fragments.  Stored without the leading article, case-folded.  The real
+# components are emitted by the supported phrases anyway.
+DROP_TERMS = frozenset(
+    {
+        "bajo en azúcar",
+        "bajo en calorías",
+        "bajo en sal",
+        "doscientos. gramos",
+        "pasarlo bien",
+        "pasarlo en grande",
+        "pasarlo fenomenal",
+        "pasarlo mal",
+        "pasarselo bien",
+        "pasarselo en grande",
+        "pasarselo fenomenal",
+        "pasarselo mal",
+        "rico en calcio",
+        "rico en calorías",
+        "rico en fibra",
+        "rico en proteínas",
+        "rico en vitaminas",
+        "válido de. a",
+        "w. c",
     }
 )
 
@@ -481,6 +526,173 @@ NOUN_PHRASE_PREFIXES = (
     "unas ",
     "el/la ",
     "los/las ",
+)
+
+# Phrases that are lexical units in their own right: splitting them would
+# either lose the meaning or produce fragments (an adverb, a bare pronoun).
+# Stored without the leading article, case-folded.
+FIXED_PHRASE_SKIP = frozenset(
+    {
+        "bien comunicado",
+        "bien orientado",
+        "caer bien",
+        "caer mal",
+        "conocer bien",
+        "dar a luz",
+        "echar de menos",
+        "estar bien",
+        "estar bien educado",
+        "estar bien informado",
+        "estar mal",
+        "estar mal educado",
+        "estar mal informado",
+        "mal comunicado",
+        "mal orientado",
+        "muy hecho",
+        "quedar bien",
+        "quedar mal",
+        "sentar bien",
+        "sentar mal",
+        "tener que ver",
+        "tratar bien a alguien",
+        "tratar de tú",
+        "tratar de usted",
+        "tratar mal a alguien",
+    }
+)
+
+ARTICLE_TOKENS = frozenset(
+    {"el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del", "el/la", "los/las"}
+)
+
+# Tokens that can precede a noun phrase without being part of the headword.
+NUMERAL_TOKENS = frozenset(
+    {
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco",
+        "seis",
+        "siete",
+        "ocho",
+        "nueve",
+        "diez",
+        "once",
+        "doce",
+        "veinte",
+        "cien",
+        "ciento",
+        "mil",
+    }
+)
+
+QUANTIFIER_TOKENS = frozenset(
+    {
+        "todo",
+        "toda",
+        "todos",
+        "todas",
+        "mucho",
+        "mucha",
+        "muchos",
+        "muchas",
+        "poco",
+        "poca",
+        "pocos",
+        "pocas",
+        "otro",
+        "otra",
+        "otros",
+        "otras",
+        "bastante",
+        "demasiado",
+        "demasiada",
+    }
+)
+
+ORDINAL_TOKENS = frozenset(
+    {"primer", "primero", "primera", "segundo", "segunda", "tercer", "tercero", "tercera"}
+)
+
+POSSESSIVE_TOKENS = frozenset(
+    {
+        "mi",
+        "mis",
+        "tu",
+        "tus",
+        "su",
+        "sus",
+        "nuestro",
+        "nuestra",
+        "nuestros",
+        "nuestras",
+        "vuestro",
+        "vuestra",
+        "vuestros",
+        "vuestras",
+    }
+)
+
+# Adjectives with an apocopated form that does not match the lexicon entry.
+IRREGULAR_ADJECTIVES = frozenset({"buen", "gran", "mal", "san"})
+
+# Apocopated forms are folded back to the dictionary form of the term.
+APOCOPE_FORMS = {"buen": "bueno", "gran": "grande", "mal": "malo", "san": "santo"}
+
+# Adverbs that are intensifiers inside a phrase, never vocabulary terms.
+DROPPED_COMPONENTS = frozenset({"bien", "muy"})
+
+# "mal" before a noun is the apocopated adjective ("mal estado" -> "malo"),
+# but after a verb it is an adverb and is not a term of its own.
+ADVERB_COMPONENTS = frozenset({"bien", "mal", "muy"})
+
+# Complements that are pronouns, never standalone vocabulary terms.
+PRONOUN_COMPONENTS = frozenset(
+    {"alguien", "algo", "nadie", "nada", "usted", "ustedes", "yo", "tú", "él", "ella"}
+)
+
+# Verbs whose single-word complement is an adjective ("estar cansado",
+# "ser alto") rather than a bare noun object ("buscar piso").
+ADJECTIVE_COMPLEMENT_VERBS = frozenset(
+    {
+        "ser",
+        "estar",
+        "parecer",
+        "quedar",
+        "sentirse",
+        "quedarse",
+        "ponerse",
+        "volverse",
+        "resultar",
+        "crecer",
+        "andar",
+        "lucir",
+        "encontrarse",
+    }
+)
+
+PHRASE_PREPOSITIONS = frozenset(
+    {
+        "a",
+        "al",
+        "de",
+        "del",
+        "en",
+        "con",
+        "por",
+        "para",
+        "sobre",
+        "contra",
+        "como",
+        "hasta",
+        "desde",
+        "hacia",
+        "entre",
+        "sin",
+        "ante",
+        "tras",
+        "vía",
+    }
 )
 
 DEFINITE_ARTICLE_FOR = {
@@ -520,6 +732,7 @@ class Lexicon:
     stopwords: frozenset[str]
     spain: frozenset[str]
     nouns: frozenset[str]
+    person: frozenset[str]
     adjectives: frozenset[str]
     proper: frozenset[str]
     gender: dict[str, str]
@@ -530,6 +743,7 @@ def load_lexicon(path: Path) -> Lexicon:
     stopwords: set[str] = set()
     spain: set[str] = set()
     nouns: set[str] = set()
+    person: set[str] = set()
     adjectives: set[str] = set()
     proper: set[str] = set()
     gender: dict[str, str] = {}
@@ -550,6 +764,8 @@ def load_lexicon(path: Path) -> Lexicon:
                 spain.add(word)
             elif kind == "noun":
                 nouns.add(word)
+            elif kind == "person":
+                person.add(word)
             elif kind == "adjective":
                 adjectives.add(word)
             elif kind == "proper":
@@ -572,6 +788,7 @@ def load_lexicon(path: Path) -> Lexicon:
         stopwords=frozenset(stopwords),
         spain=frozenset(spain),
         nouns=frozenset(nouns),
+        person=frozenset(person),
         adjectives=frozenset(adjectives),
         proper=frozenset(proper),
         gender=gender,
@@ -1262,6 +1479,576 @@ def split_noun_compounds(
     return list(by_key.values())
 
 
+def _is_adjective_word(word: str, lexicon: Lexicon) -> bool:
+    """True for a known adjective, including inflected and apocopated forms."""
+    lowered = word.casefold()
+    if lowered in IRREGULAR_ADJECTIVES or lowered in lexicon.adjectives:
+        return True
+    if lowered.endswith("mente"):
+        return True
+    if lowered.endswith(("as", "os")) and lowered[:-2] + "o" in lexicon.adjectives:
+        return True
+    if lowered.endswith("a") and lowered[:-1] + "o" in lexicon.adjectives:
+        return True
+    for candidate in singular_candidates(lowered):
+        if candidate in lexicon.adjectives:
+            return True
+    return False
+
+
+def _split_article(chunk: str) -> tuple[str | None, str]:
+    """Split a leading article off a noun-phrase chunk.
+
+    Indefinite articles are returned as their definite equivalent, because
+    components are stored with the definite article.
+    """
+    lowered = chunk.casefold()
+    for prefix in ARTICLE_PREFIXES:
+        if lowered.startswith(prefix):
+            article = prefix.strip()
+            if prefix in DEFINITE_ARTICLE_FOR:
+                article = DEFINITE_ARTICLE_FOR[prefix].strip()
+            elif article in {"al", "del"}:
+                article = "el"
+            return article, chunk[len(prefix) :].strip()
+    return None, chunk
+
+
+def _canonical_forms(records: list[TermRecord]) -> tuple[dict[str, str], set[str]]:
+    """Map bare single-word forms to their stored, articled spelling."""
+    canonical: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for record in records:
+        bare = strip_leading_article(record.term)
+        if " " in bare:
+            continue
+        key = bare.casefold()
+        previous = canonical.get(key)
+        if previous is not None and previous.casefold() != record.term.casefold():
+            conflicts.add(key)
+        else:
+            canonical[key] = record.term
+    return canonical, conflicts
+
+
+def _modifier_terms(
+    word: str,
+    notion: str,
+    lexicon: Lexicon,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+) -> list[str]:
+    """Emit the trailing word of a noun phrase as its own term."""
+    lowered = word.casefold()
+    if lowered in PRONOUN_COMPONENTS or lowered in lexicon.stopwords:
+        return []
+    if lowered in DROPPED_COMPONENTS:
+        return []
+    word = APOCOPE_FORMS.get(lowered, word)
+    lowered = word.casefold()
+    if lowered not in conflicts and lowered in canonical:
+        return [canonical[lowered]]
+    if _is_adjective_word(word, lexicon):
+        return [word]
+    if lowered in lexicon.nouns or lowered in lexicon.gender:
+        return add_articles(word, notion, lexicon)
+    # A word directly after a noun is an adjective unless the lexicon says
+    # otherwise; "criminalista" and similar are added to the lexicon.
+    return [word]
+
+
+def _head_terms(
+    head: str,
+    article: str | None,
+    notion: str,
+    lexicon: Lexicon,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+) -> list[str]:
+    key = head.casefold()
+    if key in DROPPED_COMPONENTS:
+        return []
+    head = APOCOPE_FORMS.get(key, head)
+    key = head.casefold()
+    if key not in conflicts and key in canonical:
+        return [canonical[key]]
+    if article is not None:
+        if article in {"el", "la"} and is_plural_form(head, lexicon):
+            article = "los" if article == "el" else "las"
+        return [f"{article} {head}"]
+    return add_articles(head, notion, lexicon)
+
+
+def _chunk_components(
+    chunk: str,
+    notion: str,
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+    forced_article: str | None = None,
+) -> list[str]:
+    """Split one ``de``-separated chunk into a head term and its modifiers."""
+    chunk = chunk.strip(" ,;.:-–—")
+    tokens = chunk.split()
+    while tokens and tokens[0].casefold() in QUANTIFIER_TOKENS | ORDINAL_TOKENS | POSSESSIVE_TOKENS:
+        tokens.pop(0)
+    if not tokens:
+        return []
+    chunk = " ".join(tokens)
+
+    article, body = _split_article(chunk)
+    if article is None:
+        article = forced_article
+    body_tokens = body.split()
+    while body_tokens and body_tokens[0].casefold() in NUMERAL_TOKENS | ORDINAL_TOKENS:
+        body_tokens.pop(0)
+    if not body_tokens:
+        return []
+
+    if not articles:
+        return [
+            word
+            for word in body_tokens
+            if word.casefold() not in PRONOUN_COMPONENTS | ADVERB_COMPONENTS | lexicon.stopwords
+        ]
+
+    # An article in the middle marks a phrase with an inverted or
+    # prepositional complement ("caducado el pasaporte", "el ataque al
+    # corazón"): the part before it is a head noun or a participle.
+    for index in range(1, len(body_tokens)):
+        if body_tokens[index].casefold() in ARTICLE_TOKENS:
+            leading = body_tokens[:index]
+            components = []
+            if len(leading) == 1 and (
+                _is_adjective_word(leading[0], lexicon)
+                or leading[0].casefold().endswith(("ado", "ido"))
+            ):
+                components.extend(
+                    _modifier_terms(leading[0], notion, lexicon, canonical, conflicts)
+                )
+            else:
+                components.extend(
+                    _chunk_components(
+                        " ".join(leading),
+                        notion,
+                        lexicon,
+                        articles=articles,
+                        canonical=canonical,
+                        conflicts=conflicts,
+                        forced_article=article,
+                    )
+                )
+            components.extend(
+                _chunk_components(
+                    " ".join(body_tokens[index:]),
+                    notion,
+                    lexicon,
+                    articles=articles,
+                    canonical=canonical,
+                    conflicts=conflicts,
+                )
+            )
+            return components
+
+    # A secondary preposition separates the head from its complement.
+    for index in range(1, len(body_tokens)):
+        if body_tokens[index].casefold() in PHRASE_PREPOSITIONS:
+            components = _chunk_components(
+                " ".join(body_tokens[:index]),
+                notion,
+                lexicon,
+                articles=articles,
+                canonical=canonical,
+                conflicts=conflicts,
+                forced_article=article,
+            )
+            if body_tokens[index + 1 :]:
+                components.extend(
+                    _chunk_components(
+                        " ".join(body_tokens[index + 1 :]),
+                        notion,
+                        lexicon,
+                        articles=articles,
+                        canonical=canonical,
+                        conflicts=conflicts,
+                    )
+                )
+            return components
+
+    if len(body_tokens) == 1 and body_tokens[0].casefold() in ADVERB_COMPONENTS:
+        return []
+    if len(body_tokens) == 1:
+        if article is not None:
+            return _head_terms(body_tokens[0], article, notion, lexicon, canonical, conflicts)
+        return _noun_component_terms(body_tokens[0], notion, lexicon, articles=True)
+
+    head_index = 0
+    while head_index < len(body_tokens):
+        word = body_tokens[head_index].casefold()
+        if word in lexicon.nouns or word in lexicon.gender:
+            break
+        if not _is_adjective_word(body_tokens[head_index], lexicon):
+            break
+        head_index += 1
+    if head_index >= len(body_tokens):
+        components = []
+        for word in body_tokens:
+            components.extend(_modifier_terms(word, notion, lexicon, canonical, conflicts))
+        return components
+
+    components = []
+    for word in body_tokens[:head_index]:
+        components.extend(_modifier_terms(word, notion, lexicon, canonical, conflicts))
+    components.extend(
+        _head_terms(body_tokens[head_index], article, notion, lexicon, canonical, conflicts)
+    )
+    for word in body_tokens[head_index + 1 :]:
+        components.extend(_modifier_terms(word, notion, lexicon, canonical, conflicts))
+    return components
+
+
+def _noun_phrase_components(
+    phrase: str,
+    notion: str,
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+) -> list[str]:
+    phrase = _collapse_repeated_de(phrase)
+    parts = COMPOUND_DE_RE.split(phrase)
+    components: list[str] = []
+    for index in range(0, len(parts), 2):
+        forced = "el" if index > 0 and parts[index - 1].casefold() == "del" else None
+        for piece in LIST_SEPARATOR_RE.split(parts[index]):
+            components.extend(
+                _chunk_components(
+                    piece,
+                    notion,
+                    lexicon,
+                    articles=articles,
+                    canonical=canonical,
+                    conflicts=conflicts,
+                    forced_article=forced,
+                )
+            )
+    return components
+
+
+def _verb_complement_terms(
+    word: str,
+    verb: str,
+    notion: str,
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+    prepositional: bool = False,
+) -> list[str]:
+    lowered = word.casefold()
+    if lowered in PRONOUN_COMPONENTS or lowered in lexicon.stopwords:
+        return []
+    if lowered in ADVERB_COMPONENTS or lowered.endswith(("ando", "iendo")):
+        return []
+    if not articles:
+        return [word]
+    if lowered not in conflicts and lowered in canonical:
+        return [canonical[lowered]]
+    if prepositional or lowered in lexicon.nouns or lowered in lexicon.gender:
+        return _noun_component_terms(word, notion, lexicon, articles=True)
+    if _is_adjective_word(word, lexicon):
+        return [word]
+    if verb in ADJECTIVE_COMPLEMENT_VERBS:
+        return [word]
+    return _noun_component_terms(word, notion, lexicon, articles=True)
+
+
+def _phrase_components(
+    term: str,
+    notion: str,
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+    canonical: Mapping[str, str],
+    conflicts: set[str],
+) -> list[str]:
+    tokens = term.split()
+    verb = tokens[0].casefold()
+    if verb in ARTICLE_TOKENS or not is_verb_word(tokens[0]):
+        return _noun_phrase_components(
+            term,
+            notion,
+            lexicon,
+            articles=articles,
+            canonical=canonical,
+            conflicts=conflicts,
+        )
+
+    components = [tokens[0]]
+    rest = tokens[1:]
+    # "llevar a cabo una tarea": the particle is part of the verb phrase.
+    while len(rest) >= 2 and rest[0].casefold() == "a" and rest[1].casefold() == "cabo":
+        rest = rest[2:]
+    prepositional = False
+    while rest and rest[0].casefold() in PHRASE_PREPOSITIONS:
+        rest = rest[1:]
+        prepositional = True
+    if not rest:
+        return components
+    if len(rest) == 1:
+        components.extend(
+            _verb_complement_terms(
+                rest[0],
+                verb,
+                notion,
+                lexicon,
+                articles=articles,
+                canonical=canonical,
+                conflicts=conflicts,
+                prepositional=prepositional,
+            )
+        )
+        return components
+    components.extend(
+        _noun_phrase_components(
+            " ".join(rest),
+            notion,
+            lexicon,
+            articles=articles,
+            canonical=canonical,
+            conflicts=conflicts,
+        )
+    )
+    return components
+
+
+def _is_split_candidate(term: str, lexicon: Lexicon, skip_stems: set[str]) -> bool:
+    tokens = term.split()
+    if len(tokens) < 2:
+        return False
+    bare = strip_leading_article(term)
+    if " " not in bare:
+        return False
+    if is_proper(term, lexicon):
+        return False
+    if any("." in token for token in tokens):
+        return False
+    bare = bare.casefold()
+    if bare in FIXED_PHRASE_SKIP or bare in skip_stems:
+        return False
+
+    first = tokens[0].casefold()
+    if first in ARTICLE_TOKENS:
+        return not any(token[:1].isupper() for token in tokens[1:])
+    if is_verb_word(tokens[0]):
+        return True
+    if first in lexicon.stopwords or first in ADVERB_COMPONENTS | NUMERAL_TOKENS:
+        return False
+    if any(token[:1].isupper() for token in tokens):
+        return False
+    return True
+
+
+def split_collocations(
+    records: list[TermRecord],
+    lexicon: Lexicon,
+    *,
+    articles: bool,
+) -> list[TermRecord]:
+    """Split remaining multiword collocations into their component terms.
+
+    Verb phrases keep the verb and split it from its object as a separate
+    term, dropping any preposition before the object ("abrir el buzón" ->
+    "abrir", "el buzón"; "quedarse sin batería" -> "quedarse", "la batería");
+    noun phrases are split at ``de``/``del``,
+    after their head ("el abogado criminalista" -> "el abogado",
+    "el/la criminalista"), and at a secondary preposition ("la habitación con
+    baño" -> "la habitación", "el baño"; "alimento rico en calcio" ->
+    "el alimento", "rico", "el calcio").  Each component receives the
+    phrase's levels and notion levels.  Fixed expressions and proper names
+    stay whole.
+    """
+    skip_stems = {strip_leading_article(term).casefold() for term in NOUN_COMPOUND_SKIP}
+    skip_stems.update(
+        strip_leading_article(frame + slot).casefold()
+        for frame, slots in COMPOUND_FAMILIES.items()
+        for slot in slots
+    )
+
+    survivors: list[TermRecord] = []
+    parents: list[TermRecord] = []
+    for record in records:
+        (parents if _is_split_candidate(record.term, lexicon, skip_stems) else survivors).append(
+            record
+        )
+    if not parents:
+        return records
+
+    canonical, conflicts = _canonical_forms(survivors)
+    by_key = {record.term.casefold(): record for record in survivors}
+
+    for record in parents:
+        notion = ordered_notions(record)[0] if record.notions else ""
+        for component in _phrase_components(
+            record.term,
+            notion,
+            lexicon,
+            articles=articles,
+            canonical=canonical,
+            conflicts=conflicts,
+        ):
+            if not component:
+                continue
+            key = component.casefold()
+            target = by_key.get(key)
+            if target is None:
+                target = TermRecord(component)
+                by_key[key] = target
+            target.levels.update(record.levels)
+            for parent_notion, rank in record.notions.items():
+                target.notions[parent_notion] = min(target.notions.get(parent_notion, rank), rank)
+    return list(by_key.values())
+
+
+def _masculine_candidates(term: str) -> list[str]:
+    """Return the masculine spellings a feminine adjective could have."""
+    lowered = term.casefold()
+    if lowered.endswith("esas") and len(lowered) > 4:
+        return [term[:-4] + "eses", term[:-2] + "os"]
+    if lowered.endswith("esa") and len(lowered) > 3:
+        return [term[:-3] + "és", term[:-1] + "o"]
+    if lowered.endswith("as") and len(lowered) > 3:
+        return [term[:-2] + "os", term[:-2] + "es"]
+    if lowered.endswith("a") and len(lowered) > 2:
+        return [term[:-1] + "o", term[:-1]]
+    return []
+
+
+def merge_gendered_adjectives(records: list[TermRecord], *, articles: bool) -> list[TermRecord]:
+    """Fold feminine adjective variants into their masculine counterpart.
+
+    With articles on, only bare terms are considered because an articled
+    term is a noun.  A feminine form is merged only when the same phrase
+    also exists in the masculine (``adoptiva`` -> ``adoptivo``,
+    ``trabajadora`` -> ``trabajador``); feminine-only adjectives stay as
+    they are, since guessing a masculine form for them is not reliable.
+    Without articles a noun and an adjective cannot be told apart safely, so
+    the stage is skipped.
+    """
+    if not articles:
+        return records
+    by_key = {record.term.casefold(): record for record in records}
+    merged: set[str] = set()
+    for record in records:
+        term = record.term
+        if strip_leading_article(term) != term:
+            continue
+        target = None
+        for masculine in _masculine_candidates(term):
+            candidate = by_key.get(masculine.casefold())
+            if candidate is None or candidate is record:
+                continue
+            if strip_leading_article(candidate.term) != candidate.term:
+                continue
+            target = candidate
+            break
+        if target is None:
+            continue
+        target.levels.update(record.levels)
+        for notion, rank in record.notions.items():
+            target.notions[notion] = min(target.notions.get(notion, rank), rank)
+        merged.add(term.casefold())
+    if not merged:
+        return records
+    return [record for record in records if record.term.casefold() not in merged]
+
+
+def _feminine_noun_candidates(term: str) -> list[str]:
+    """Return the masculine spellings a feminine person noun could have."""
+    lowered = term.casefold()
+    candidates: list[str] = []
+    if lowered.endswith("triz") and len(lowered) > 4:
+        candidates.append(term[:-4] + "tor")
+    if lowered.endswith("esa") and len(lowered) > 3:
+        candidates.append(term[:-3] + "és")
+    if lowered.endswith("ina") and len(lowered) > 3:
+        candidates.append(term[:-3] + "ín")
+    if lowered.endswith("ona") and len(lowered) > 3:
+        candidates.append(term[:-3] + "ón")
+    if lowered.endswith("ana") and len(lowered) > 3:
+        candidates.append(term[:-3] + "án")
+    if lowered.endswith("a") and len(lowered) > 2:
+        candidates.extend([term[:-1] + "o", term[:-1], term[:-1] + "e"])
+    return candidates
+
+
+def _common_prefix_length(left: str, right: str) -> int:
+    length = 0
+    for left_char, right_char in zip(left, right, strict=False):
+        if left_char != right_char:
+            break
+        length += 1
+    return length
+
+
+def merge_gendered_nouns(
+    records: list[TermRecord], lexicon: Lexicon, *, articles: bool
+) -> list[TermRecord]:
+    """Fold feminine person nouns into their masculine form.
+
+    ``el veterinario`` + ``la veterinaria`` become
+    ``el/la veterinario, -a`` with their levels and notions combined, and
+    ``el actor`` + ``la actriz`` become ``el/la actor, -triz``.  Only pairs
+    whose two bare forms are marked ``person`` in the lexicon are merged:
+    stem-alike inanimates such as ``oliva``/``olivo`` or ``cereza``/``cerezo``
+    must stay apart.  Without articles the noun gender is not attached, so the
+    stage is skipped.
+    """
+    if not articles:
+        return records
+    by_key = {record.term.casefold(): record for record in records}
+    merged: set[str] = set()
+    for record in records:
+        term = record.term
+        if not term.lower().startswith("la "):
+            continue
+        feminine = strip_leading_article(term)
+        if " " in feminine or feminine.casefold() not in lexicon.person:
+            continue
+        target = None
+        masculine_form = ""
+        for masculine in _feminine_noun_candidates(feminine):
+            candidate = by_key.get(("el " + masculine).casefold())
+            if candidate is None or candidate is record:
+                continue
+            if masculine.casefold() not in lexicon.person:
+                continue
+            target = candidate
+            masculine_form = masculine
+            break
+        if target is None:
+            continue
+        if masculine_form.casefold().endswith("tor") and feminine.casefold().endswith("triz"):
+            prefix = len(masculine_form) - 3
+        else:
+            prefix = _common_prefix_length(feminine.casefold(), masculine_form.casefold())
+        ending = feminine[prefix:]
+        if not ending:
+            continue
+        target.term = f"el/la {masculine_form}, -{ending}"
+        target.levels.update(record.levels)
+        for notion, rank in record.notions.items():
+            target.notions[notion] = min(target.notions.get(notion, rank), rank)
+        merged.add(term.casefold())
+    if not merged:
+        return records
+    return [record for record in records if record.term.casefold() not in merged]
+
+
 def sort_key(record: TermRecord) -> tuple[str, str]:
     bare = strip_leading_article(record.term).casefold()
     decomposed = unicodedata.normalize("NFKD", bare)
@@ -1363,16 +2150,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--keep-compounds",
         action="store_true",
         help=(
-            "keep semi-duplicate phrases such as 'la ropa de cama' instead of "
-            "splitting them into their component terms"
+            "keep compound phrases such as 'la ropa de cama' and 'abrir el "
+            "buzón' instead of splitting them into their component terms"
         ),
     )
     parser.add_argument(
         "--split-noun-compounds",
         action="store_true",
         help=(
-            "also split remaining noun phrases such as 'la tienda de campaña' "
-            "into their component terms"
+            "also split de-phrases whose proper-name head the default "
+            "collocation split leaves whole (e.g. 'la comida de Navidad')"
         ),
     )
     return parser
@@ -1408,15 +2195,35 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(f"merged into {len(records)} terms", file=sys.stderr)
 
+    before = len(records)
+    records = [
+        record
+        for record in records
+        if strip_leading_article(record.term).casefold() not in DROP_TERMS
+    ]
+    if len(records) != before:
+        print(f"dropped source artifacts: {before} -> {len(records)} terms", file=sys.stderr)
+
     if not args.keep_compounds:
         before = len(records)
         records = split_compounds(records, articles=not args.no_articles)
         print(f"split compounds: {before} -> {len(records)} terms", file=sys.stderr)
+        before = len(records)
+        records = split_collocations(records, lexicon, articles=not args.no_articles)
+        print(f"split collocations: {before} -> {len(records)} terms", file=sys.stderr)
 
     if args.split_noun_compounds:
         before = len(records)
         records = split_noun_compounds(records, lexicon, articles=not args.no_articles)
         print(f"split noun compounds: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
+    records = merge_gendered_adjectives(records, articles=not args.no_articles)
+    print(f"merged gendered adjectives: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
+    records = merge_gendered_nouns(records, lexicon, articles=not args.no_articles)
+    print(f"merged gendered nouns: {before} -> {len(records)} terms", file=sys.stderr)
 
     try:
         if args.out is None or str(args.out) == "-":

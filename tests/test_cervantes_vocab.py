@@ -423,6 +423,270 @@ def test_split_noun_compounds_keeps_curated_families(lexicon):
     assert "la cama" not in terms
 
 
+def _collocation_terms(items, lexicon, *, articles=True):
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=articles,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    return cervantes_vocab.split_collocations(records, lexicon, articles=articles)
+
+
+def test_split_collocations_splits_verb_and_object(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("abrir el buzón", "B1", "9.2. Correspondencia escrita", (9, 2)),
+            cervantes_vocab.RawItem(
+                "abrir una cuenta", "B1", "11.3. Servicios financieros", (11, 3)
+            ),
+        ],
+        lexicon,
+    )
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"abrir", "el buzón", "la cuenta"}
+    assert by_term["abrir"].levels == {"B1"}
+    assert set(cervantes_vocab.ordered_notions(by_term["abrir"])) == {
+        "9.2. Correspondencia escrita",
+        "11.3. Servicios financieros",
+    }
+
+
+def test_split_collocations_splits_head_and_modifier(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("abogado criminalista", "B2", "17.3. Ley y justicia", (17, 3)),
+            cervantes_vocab.RawItem(
+                "actitud agradable", "A2", "2.1. Carácter y personalidad", (2, 1)
+            ),
+        ],
+        lexicon,
+    )
+    terms = {record.term for record in result}
+
+    assert {"el abogado", "el/la criminalista", "la actitud", "agradable"} <= terms
+    assert "el abogado criminalista" not in terms
+
+
+def test_split_collocations_splits_de_phrase(lexicon):
+    result = _collocation_terms(
+        [cervantes_vocab.RawItem("agencia de viajes", "B1", "14.1. Viajes", (14, 1))],
+        lexicon,
+    )
+
+    assert {record.term for record in result} == {"la agencia", "los viajes"}
+
+
+def test_split_collocations_keeps_fixed_expressions_and_proper_names(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("sin embargo", "B1", "16.1. Cuestiones generales", (16, 1)),
+            cervantes_vocab.RawItem("caer bien", "A2", "4.2. Relaciones sociales", (4, 2)),
+            cervantes_vocab.RawItem("Antiguo Testamento", "B1", "19.1. Religión", (19, 1)),
+        ],
+        lexicon,
+    )
+
+    assert {record.term for record in result} == {
+        "sin embargo",
+        "caer bien",
+        "Antiguo Testamento",
+    }
+
+
+def test_split_collocations_splits_secondary_preposition_phrases(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("habitación con baño", "B1", "14.2. Alojamiento", (14, 2)),
+            cervantes_vocab.RawItem(
+                "alimento rico en calcio", "B2", "5.1. Dieta y nutrición", (5, 1)
+            ),
+            cervantes_vocab.RawItem(
+                "alimento sin conservantes", "B2", "5.1. Dieta y nutrición", (5, 1)
+            ),
+        ],
+        lexicon,
+    )
+
+    assert {record.term for record in result} == {
+        "la habitación",
+        "el baño",
+        "el alimento",
+        "rico",
+        "el calcio",
+        "los conservantes",
+    }
+
+
+def test_split_collocations_handles_prepositional_objects(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("quedarse sin batería", "B1", "9.3. Teléfono", (9, 3)),
+            cervantes_vocab.RawItem(
+                "estar cansado", "A2", "2.3. Sensaciones y percepciones físicas", (2, 3)
+            ),
+        ],
+        lexicon,
+    )
+
+    assert {record.term for record in result} == {
+        "quedarse",
+        "la batería",
+        "estar",
+        "cansado",
+    }
+
+
+def test_split_collocations_without_articles(lexicon):
+    result = _collocation_terms(
+        [cervantes_vocab.RawItem("abrir el buzón", "B1", "9.2. Correspondencia escrita", (9, 2))],
+        lexicon,
+        articles=False,
+    )
+
+    assert {record.term for record in result} == {"abrir", "buzón"}
+
+
+def test_split_collocations_reuses_existing_terms(lexicon):
+    result = _collocation_terms(
+        [
+            cervantes_vocab.RawItem("tienda", "A2", "15.3. Comercio", (15, 3)),
+            cervantes_vocab.RawItem("tienda de campaña", "B1", "14.2. Alojamiento", (14, 2)),
+        ],
+        lexicon,
+    )
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"la tienda", "la campaña"}
+    assert by_term["la tienda"].levels == {"A2", "B1"}
+    assert cervantes_vocab.ordered_notions(by_term["la tienda"]) == [
+        "15.3. Comercio",
+        "14.2. Alojamiento",
+    ]
+
+
+def _term_record(term, level, notion):
+    record = cervantes_vocab.TermRecord(term)
+    record.add(cervantes_vocab.RawItem(term, level, notion, (1, 1)))
+    return record
+
+
+def test_merge_gendered_adjectives_folds_into_masculine():
+    records = [
+        _term_record("adoptiva", "B1", "4.1. Relaciones familiares"),
+        _term_record("adoptivo", "A2", "4.1. Relaciones familiares"),
+        _term_record("alérgica", "B2", "13.1. Salud y enfermedades"),
+    ]
+    result = cervantes_vocab.merge_gendered_adjectives(records, articles=True)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"adoptivo", "alérgica"}
+    assert by_term["adoptivo"].levels == {"A2", "B1"}
+    assert cervantes_vocab.ordered_notions(by_term["adoptivo"]) == ["4.1. Relaciones familiares"]
+
+
+def test_merge_gendered_adjectives_handles_or_and_es_endings():
+    records = [
+        _term_record("trabajadora", "A1", "2.1. Carácter y personalidad"),
+        _term_record("trabajador", "B1", "7.6. Características de un trabajador"),
+        _term_record("japonesa", "A2", "3.1. Datos personales"),
+        _term_record("japonés", "B1", "3.1. Datos personales"),
+    ]
+    result = cervantes_vocab.merge_gendered_adjectives(records, articles=True)
+
+    assert {record.term for record in result} == {"trabajador", "japonés"}
+
+
+def test_merge_gendered_adjectives_folds_plural_forms():
+    records = [
+        _term_record("blancas", "B1", "13.6. Higiene"),
+        _term_record("blancos", "B2", "5.3. Alimentos"),
+    ]
+    result = cervantes_vocab.merge_gendered_adjectives(records, articles=True)
+
+    assert {record.term for record in result} == {"blancos"}
+
+
+def test_merge_gendered_adjectives_keeps_articled_nouns():
+    records = [
+        _term_record("la médica", "B1", "7.1. Profesiones y cargos"),
+        _term_record("el médico", "A1", "7.1. Profesiones y cargos"),
+    ]
+    result = cervantes_vocab.merge_gendered_adjectives(records, articles=True)
+
+    assert {record.term for record in result} == {"la médica", "el médico"}
+
+
+def test_merge_gendered_adjectives_is_skipped_without_articles():
+    records = [
+        _term_record("adoptiva", "B1", "4.1. Relaciones familiares"),
+        _term_record("adoptivo", "A2", "4.1. Relaciones familiares"),
+    ]
+    result = cervantes_vocab.merge_gendered_adjectives(records, articles=False)
+
+    assert {record.term for record in result} == {"adoptiva", "adoptivo"}
+
+
+def test_merge_gendered_nouns_folds_into_masculine(lexicon):
+    records = [
+        _term_record("la veterinaria", "B2", "20.5. Fauna"),
+        _term_record("el veterinario", "B1", "7.1. Profesiones y cargos"),
+    ]
+    result = cervantes_vocab.merge_gendered_nouns(records, lexicon, articles=True)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"el/la veterinario, -a"}
+    merged = by_term["el/la veterinario, -a"]
+    assert merged.levels == {"B1", "B2"}
+    assert cervantes_vocab.ordered_notions(merged) == [
+        "7.1. Profesiones y cargos",
+        "20.5. Fauna",
+    ]
+
+
+def test_merge_gendered_nouns_handles_triz_ending(lexicon):
+    records = [
+        _term_record("la actriz", "A1", "18.6. Cine y teatro"),
+        _term_record("el actor", "A2", "18.6. Cine y teatro"),
+    ]
+    result = cervantes_vocab.merge_gendered_nouns(records, lexicon, articles=True)
+
+    assert {record.term for record in result} == {"el/la actor, -triz"}
+
+
+def test_merge_gendered_nouns_keeps_unmarked_and_inanimate_pairs(lexicon):
+    records = [
+        _term_record("la oliva", "B1", "5.3. Alimentos"),
+        _term_record("el olivo", "A2", "20.6. Flora"),
+        _term_record("la cereza", "B1", "5.3. Alimentos"),
+        _term_record("el cerezo", "A2", "20.6. Flora"),
+        _term_record("la profesora", "A1", "6.2. Profesorado y alumnado"),
+        _term_record("el profesor", "A1", "6.2. Profesorado y alumnado"),
+    ]
+    result = cervantes_vocab.merge_gendered_nouns(records, lexicon, articles=True)
+
+    assert {record.term for record in result} == {
+        "la oliva",
+        "el olivo",
+        "la cereza",
+        "el cerezo",
+        "la profesora",
+        "el profesor",
+    }
+
+
+def test_merge_gendered_nouns_is_skipped_without_articles(lexicon):
+    records = [
+        _term_record("la veterinaria", "B2", "20.5. Fauna"),
+        _term_record("el veterinario", "B1", "7.1. Profesiones y cargos"),
+    ]
+    result = cervantes_vocab.merge_gendered_nouns(records, lexicon, articles=False)
+
+    assert {record.term for record in result} == {"la veterinaria", "el veterinario"}
+
+
 def test_write_csv(lexicon):
     records = cervantes_vocab.merge_items(
         [
