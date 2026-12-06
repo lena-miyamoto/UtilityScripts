@@ -27,8 +27,13 @@
       "^(dev-utils:)?compress-instructions$"
     ],
     "Bash": [
-      "^node --(check|version)(\\s|$)",
-      "^python3? --version(\\s|$)",
+      "^uv --(version|help)$",
+      "^npm --(version|help)$",
+      "^pnpm --(version|help)$",
+      "^node --(check|version|help)$",
+      "^bwrap --(version|help)$",
+      "^claude --(version|help)$",
+      "^python3? --(version|help)$",
       "^(?:{global-conf-dir}/scripts/run-limited\\.sh )?python3? ['\\\"]?{global-conf-dir}/plugins/cache/lena-miyamoto/dev-utils/[0-9\\.]+/skills/csv-tool/scripts/csv-util\\.py['\\\"]?(\\s|$)",
       "^pip3? (list|show|check|freeze)(\\s|$)",
       "^npm (ls|explain|view|info|outdated|audit)(?!.*\\bfix\\b)(\\s|$)",
