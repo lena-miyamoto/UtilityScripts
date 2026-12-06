@@ -3,8 +3,8 @@
   "version": 1,
   "allow": {
     "Bash": [
-      "^uv run lint$",
-      "^uv run lint-md$",
+      "^uv run lint(\\s|$)",
+      "^uv run lint-md(\\s|$)",
       "^uv lock --check(\\s|$)",
       "^uv run (?:--offline )?ruff (check|format)(\\s|$)",
       "^uv run (?:--offline )?rumdl (check|fmt)(\\s|$)",
