@@ -12,7 +12,7 @@ Before committing, verify no confidential values were added to tracked files.
 
 - Never edit any file anywhere under `$CLAUDE_CONFIG_DIR` (default `~/.claude`) — CLAUDE.md, settings.json, skills, agents.
 - Deployment is always the user's action, never the agent's — do not install or copy changes into `$CLAUDE_CONFIG_DIR`.
-- Exception: run a deployment skill's installer only when the user explicitly invokes that skill (e.g. `install-statusline`).
+- Exception: run a deployment skill's installer only when the user explicitly invokes that skill.
 - Global templates live in `agent-templates/*-global/`; edit them in this repo like any other file.
 - When the same skill or rule exists both globally and locally, the local one is canonical — point at it, never edit the deployed copy under `$CLAUDE_CONFIG_DIR`.
 
@@ -27,17 +27,18 @@ Before committing, verify no confidential values were added to tracked files.
   - Execute the script directly — it has a working shebang; never call it through `sh`, `bash`, `uv run`, or any other program.
   - Without `bwrap`, fall back to `uv run test` from the repo root.
   - When the wrapper is available, never run bare `pytest` — it bypasses the read-only, network-isolated sandbox.
-- Canonical test command after editing any `*.js` or `*.ts` file: `.claude/scripts/bwrap-vitest.sh`, but only when `bwrap` is on PATH (`command -v bwrap`).
+- Canonical test command after editing any `*.js` or `*.ts` file under `tests/`: `.claude/scripts/bwrap-vitest.sh`, but only when `bwrap` is on PATH (`command -v bwrap`).
   - Execute the script directly — it has a working shebang; never call it through `sh`, `bash`, `pnpm`, or any other program.
   - Without `bwrap`, fall back to `pnpm run test` from the repo root.
   - When the wrapper is available, never run bare `vitest` — it bypasses the read-only, network-isolated sandbox.
+  - Plugin-folder tests such as `plugins/statusline/hooks/statusline.test.ts` are outside the vitest `tests/**` glob — run them with `claude plugin test <plugin>`.
 - **`ruff` and `rumdl` run only through `uv run`** — never the bare binaries, and never as availability probes: `ruff --version`, `rumdl --help`, and directory-specific binary paths all trigger permission prompts.
   - Use `uv run lint`, `uv run lint-md`, `uv run ruff check …`, `uv run ruff format …`, or `uv run rumdl check …` / `uv run rumdl fmt …`.
 - **Python floor is 3.13+.** `requires-python = ">=3.13"` and every documented Python requirement says 3.13+. Never raise the floor, bump `requires-python`, or update a documented Python version on your own — ask the user first.
 - Do not run destructive scripts or commands without explicit user intent.
 - Shell scripts: keep current style and existing helper abstractions; don't inline one-off logic.
 - German prose or user-facing text: standard German orthography with umlauts and `ß` unless user explicitly asks for ASCII.
-- File names use kebab-case (`install-statusline.py`), not snake_case. Hyphenated Python scripts are loaded via `importlib`/`runpy`, never `import`ed by name.
+- File names use kebab-case (`csv-converter.py`), not snake_case. Hyphenated Python scripts are loaded via `importlib`/`runpy`, never `import`ed by name.
 
 ## Setup Scripts
 

@@ -20,16 +20,15 @@ the source tree:
 - Root — `.claude/scripts/` (`entrypoints.py`, `utils.py`). Entry point `uv run test` →
   `pytest tests`.
 - `tests/test_cli.py` — the root CLI stack.
-- `tests/plugins/statusline/statusline/test-statusline.py` — `statusline.py`,
-  `shared.py`, `install-statusline.py`. Subagent rows are the plugin's TypeScript
-  `hooks/register.ts` (`AgentRow` hook), not part of this Python project.
 - `tests/plugins/dev-utils/skills/csv-tool/scripts/test_csv_util.py` — `csv-util.py`.
 - `tests/plugins/tool-permissions/hooks/tool-permissions/test_main.py` — `main.py`.
 
 Project ownership (which `pyproject.toml` covers which file) is defined in
-`plugins/dev-utils/references/python-review.md` → Repo shape. The statusline is a
-console script of the root project, and the tool-permissions hook keeps its own
-`pyproject.toml` and `.venv` to run the hook.
+`plugins/dev-utils/references/python-review.md` → Repo shape. The
+tool-permissions hook keeps its own `pyproject.toml` and `.venv` to run the
+hook. The statusline plugin is TypeScript only; its tests live in the plugin
+folder (`claude plugin test plugins/statusline`) and under
+`tests/plugins/statusline/` for the pure modules.
 
 ## When to Use
 
@@ -40,9 +39,9 @@ console script of the root project, and the tool-permissions hook keeps its own
 Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit under test.
 
 1. **Mock subprocess seams; spawn only the unit under test.** Do not run a helper binary
-   to fabricate input you could make yourself: monkeypatch `subprocess.run`
-   (statusline) or feed synthetic sources (tool-permissions). Two integration cases are
-   legitimate because the process under test is the unit:
+   to fabricate input you could make yourself: monkeypatch `subprocess.run`, or feed
+   synthetic sources (tool-permissions). Two integration cases are legitimate because
+   the process under test is the unit:
    - csv-tool smoke tests run `csv-util.py` directly with the interpreter.
    - tool-permissions `_git_paths_tracked` builds a real git repo in `tmp_path` — the hook
      shells out to `git`, so the repo must be real.
@@ -61,7 +60,7 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
 
 - Tests import the module under test directly: the editable install exposes
   `.claude/scripts`, and the root `pyproject.toml` `pythonpath` adds each plugin source
-  directory (`import main`, `import statusline`).
+  directory (`import main`).
 - Hyphenated scripts are not importable by name. Load them with
   `importlib.util.spec_from_file_location` when a test must import one.
 - tool-permissions tests build synthetic policy sources with the local `src()`/`ev()`
@@ -73,13 +72,16 @@ Prefer hermetic — mock the seam. Spawn a real binary only when it is the unit 
   `uv run --offline --no-sync test` inside a read-only, network-isolated bubblewrap sandbox.
   Only when `bwrap` is not on PATH (`command -v bwrap`), fall back to `uv run test` from
   the repo root. Never run bare `pytest` when `bwrap` is available.
-- Canonical JS/TS test command after editing any `*.js` or `*.ts` file:
+- Canonical JS/TS test command after editing any `*.js` or `*.ts` file under `tests/`:
   `.claude/scripts/bwrap-vitest.sh`. Execute it directly — never through `sh`, `bash`,
-  `pnpm`, or another program (it has a working shebang). It runs `pnpm run test` inside a
-  read-only, network-isolated bubblewrap sandbox (`node_modules` gets a tmp overlay). Only
-  when `bwrap` is not on PATH (`command -v bwrap`), fall back to `pnpm run test` from the
-  repo root. Never run bare `vitest` when `bwrap` is available. `.claude/scripts/bwrap-pytest.sh`
-  remains the command for Python changes.
+  `pnpm`, or another program (it has a working shebang). It runs `pnpm run test`, whose
+  `vitest.config.js` includes only `tests/**`, inside a read-only, network-isolated
+  bubblewrap sandbox (`node_modules` gets a tmp overlay). Plugin-folder tests, such as
+  `plugins/statusline/hooks/statusline.test.ts`, fall outside that glob; run them with
+  `claude plugin test plugins/statusline`. Only when `bwrap` is not on PATH
+  (`command -v bwrap`), fall back to `pnpm run test` from the repo root. Never run bare
+  `vitest` when `bwrap` is available. `.claude/scripts/bwrap-pytest.sh` remains the command
+  for Python changes.
 
 ## Procedure
 

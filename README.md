@@ -13,7 +13,7 @@ claude plugin install tool-permissions@lena-miyamoto
 
 The hook enforces a regex-based allow/ask/deny policy (schema and a full example in [`agent-templates/claude-global/permissions.json`](agent-templates/claude-global/permissions.json)) on every tool call. It requires Python 3.13+ and `uv`; on first use `uv run` provisions the virtualenv and downloads `rable` automatically. The marketplace manifest lives in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json).
 
-The [`statusline`](plugins/statusline/README.md) plugin ships the custom Claude Code statusline — a stdlib-only Python main bar (model, context bar, git branch/worktree, vim mode, rate limits, cost) run through `uv`, plus an `AgentRow` TypeScript hook that formats the subagent panel's rows. The main bar is wired into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default `~/.claude`) by the bundled `install-statusline` skill (a plugin cannot enable the main `statusLine` declaratively); the subagent rows load automatically with the plugin (requires Claude Code 2.1.326 or later).
+The [`statusline`](plugins/statusline/README.md) plugin is a TypeScript mod that draws the Claude Code status line through the `StatusLine` render site: model, context bar, git branch/worktree, rate limits, prompt cache, agents and cost on two rows, plus an `AgentRow` hook for the subagent panel. It needs no Python, `uv`, `statusLine` command or settings wiring, and requires Claude Code 2.1.337 or later. Existing 0.6 users should follow the plugin README's [Migrating from 0.6 and earlier](plugins/statusline/README.md#migrating-from-06-and-earlier) section.
 
 ```bash
 claude plugin install statusline@lena-miyamoto

@@ -21,7 +21,6 @@ lint-md = "entrypoints:lint_md"
 lint = "entrypoints:lint"
 format = "entrypoints:format"
 test = "entrypoints:test"
-statusline = "entrypoints:statusline"
 
 [tool.setuptools]
 py-modules = ["entrypoints", "utils"]
@@ -43,7 +42,6 @@ testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 pythonpath = [
     ".claude/scripts",
-    "plugins/statusline/statusline",
     "plugins/tool-permissions/hooks/tool-permissions",
 ]
 python_files = ["test_*.py", "*_test.py", "test-*.py"]

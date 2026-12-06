@@ -929,11 +929,31 @@ describe("formatAgentRow — full output", () => {
 });
 
 describe("register", () => {
+  function agentRowHandler(): (
+    $: unknown,
+    e: { props: RowProps; [k: string]: unknown },
+    next: (result: unknown) => void,
+  ) => void {
+    const on = vi.fn();
+    (register as unknown as (on: (...args: unknown[]) => unknown) => void)(on);
+
+    const call = on.mock.calls.find(
+      ([event, matcher]) =>
+        event === "ui.render" &&
+        (matcher as { component?: string } | undefined)?.component === "AgentRow",
+    );
+    expect(call).toBeDefined();
+    return call?.[2] as (
+      $: unknown,
+      e: { props: RowProps; [k: string]: unknown },
+      next: (result: unknown) => void,
+    ) => void;
+  }
+
   it("registers a ui.render hook for the AgentRow component", () => {
     const on = vi.fn();
     (register as unknown as (on: (...args: unknown[]) => unknown) => void)(on);
 
-    expect(on).toHaveBeenCalledTimes(1);
     expect(on).toHaveBeenCalledWith(
       "ui.render",
       { component: "AgentRow" },
@@ -942,15 +962,7 @@ describe("register", () => {
   });
 
   it("derives body from row props and preserves other event fields", () => {
-    const on = vi.fn();
-    (register as unknown as (on: (...args: unknown[]) => unknown) => void)(on);
-
-    const handler = on.mock.calls[0][2] as (
-      $: unknown,
-      e: { props: RowProps; [k: string]: unknown },
-      next: (result: unknown) => void,
-    ) => void;
-
+    const handler = agentRowHandler();
     const props: RowProps = { name: "bob", status: "running" };
     const next = vi.fn();
     handler({}, { props, extra: "keep" }, next);

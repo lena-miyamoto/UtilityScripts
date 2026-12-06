@@ -1,25 +1,7 @@
 import subprocess
 import sys
-from pathlib import Path
 
 import utils
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _import_from(relative_dir):
-    """Prepend a plugin's source directory so its module can be imported."""
-    directory = str(REPO_ROOT / relative_dir)
-    if directory not in sys.path:
-        sys.path.insert(0, directory)
-
-
-def statusline():
-    """Run the statusline plugin's main bar (the root project's console script)."""
-    _import_from("plugins/statusline/statusline")
-    from statusline import main
-
-    return main()
 
 
 def lint_md():

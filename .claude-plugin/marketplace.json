@@ -16,8 +16,8 @@
     {
       "name": "statusline",
       "source": "./plugins/statusline",
-      "description": "Custom Claude Code statusline: Python main bar plus an AgentRow hook for subagent rows.",
-      "version": "0.6.0"
+      "description": "Claude Code statusline mod: main bar via the StatusLine render site, plus an AgentRow hook for subagent rows.",
+      "version": "0.7.0"
     },
     {
       "name": "dev-utils",

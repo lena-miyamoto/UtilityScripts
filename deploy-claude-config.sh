@@ -51,5 +51,3 @@ claude plugin enable tool-permissions@lena-miyamoto || true
 claude plugin install statusline@lena-miyamoto
 claude plugin update statusline@lena-miyamoto
 claude plugin enable statusline@lena-miyamoto || true
-
-claude -p "/statusline:install-statusline"
