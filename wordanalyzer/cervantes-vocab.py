@@ -37,7 +37,7 @@ frequency.  This script reconstructs those where possible:
   leaves whole (``la comida de Navidad`` -> ``la comida``, ``Navidad``).
 * Exclusions: a curated ``EXCLUDED_TERMS`` blocklist drops proper names,
   Spain-specific institutions and acronyms, technology acronyms, and
-  remaining malformed rows after all other stages.
+  remaining malformed rows before the final plural fold.
 * Missing core vocabulary: the thematic source omits many high-frequency
   verbs, so ``SUPPLEMENTARY_TERMS`` adds them with a curated level and the
   ``0. Verbos básicos`` notion.
@@ -49,6 +49,10 @@ frequency.  This script reconstructs those where possible:
 * Negation and article variants: a leading ``no`` before a verb phrase is
   dropped (``no tener carácter`` -> ``tener carácter``), and plural pairs
   ``los X``/``las X`` merge into ``los/las X``.
+* Singular/plural pairs: a plural term whose singular form is also present
+  is folded into the singular (``abiertos`` -> ``abierto``, ``los amigos``
+  -> ``el amigo``), combining levels and notions.  Plural-only entries such
+  as ``los pantalones`` stay as they are.
 * Gendered adjectives: a feminine form that also exists in the masculine
   (``adoptiva``/``adoptivo``, ``trabajadora``/``trabajador``) is folded into
   the masculine term.  Feminine-only adjectives stay as they are.  The stage
@@ -936,6 +940,12 @@ DEFINITE_ARTICLE_FOR = {
     "una ": "la ",
     "unos ": "los ",
     "unas ": "las ",
+}
+
+SINGULAR_ARTICLE_FOR = {
+    "los": "el",
+    "las": "la",
+    "los/las": "el/la",
 }
 
 COMPOUND_DE_RE = re.compile(r"\s+(de|del)\s+")
@@ -2359,11 +2369,122 @@ def merge_plural_article_variants(records: list[TermRecord]) -> list[TermRecord]
     return [record for record in records if record.term.casefold() not in merged]
 
 
+def _fold_accents(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _plural_singular_candidates(word: str) -> list[str]:
+    candidates = singular_candidates(word)
+    for candidate in list(candidates):
+        if candidate.endswith("c"):
+            candidates.append(candidate[:-1] + "z")
+    return list(dict.fromkeys(candidates))
+
+
+_GENDERED_SUFFIX_RE = re.compile(r",\s*-[a-záéíóúüñ]+\s*$")
+
+
+def _strip_gendered_suffix(bare: str) -> str:
+    """Drop the ``, -a`` / ``, -triz`` suffix of a merged person noun."""
+    return _GENDERED_SUFFIX_RE.sub("", bare)
+
+
+def _singular_articles_for(plural_article: str) -> list[str]:
+    """Singular articles a plural article can fold into.
+
+    ``las`` also matches ``el`` because a feminine noun in stressed ``a`` takes
+    ``el`` in the singular (``el agua`` / ``las aguas``).  ``los`` and ``las``
+    both match ``el/la``, the stored article of merged gendered person nouns.
+    """
+    if plural_article == "las":
+        return ["la", "el", "el/la"]
+    if plural_article == "los":
+        return ["el", "el/la"]
+    if plural_article in SINGULAR_ARTICLE_FOR:
+        return [SINGULAR_ARTICLE_FOR[plural_article]]
+    return []
+
+
+def _plural_target(matches: list[tuple[str, TermRecord]]) -> TermRecord | None:
+    """Pick the one singular record a plural term folds into.
+
+    Accent folding can point several stored spellings at a single key, so an
+    exact match on the candidate wins.  More than one remaining contender is
+    ambiguous and cannot be folded without guessing.
+    """
+    unique: list[tuple[str, TermRecord]] = []
+    for candidate, candidate_record in matches:
+        if not any(candidate_record is seen for _, seen in unique):
+            unique.append((candidate, candidate_record))
+    if len(unique) == 1:
+        return unique[0][1]
+    exact = []
+    for candidate, candidate_record in unique:
+        bare = _split_article(candidate_record.term)[1]
+        if candidate in (bare, _strip_gendered_suffix(bare)):
+            exact.append(candidate_record)
+    if len(exact) == 1:
+        return exact[0]
+    return None
+
+
+def merge_plural_forms(records: list[TermRecord], lexicon: Lexicon) -> list[TermRecord]:
+    """Fold plural terms into their singular counterpart.
+
+    A plural noun or adjective is removed when the singular form is also in
+    the list (``abiertos`` -> ``abierto``, ``los amigos`` -> ``el amigo``);
+    its levels and notions are added to the singular record.  Plural-only
+    entries such as ``los pantalones`` and ``las tijeras`` stay as they are.
+    Matching ignores accent placement and resolves the ``-z``/``-c``
+    alternation, so ``los autobuses`` finds ``el autobús`` and ``las luces``
+    finds ``la luz``.  Feminine nouns that take ``el`` in the singular and
+    merged person nouns (``el/la veterinario, -a``) are matched too.
+    """
+    index: dict[tuple[str, str], list[TermRecord]] = {}
+    for record in records:
+        article, bare = _split_article(record.term)
+        key_article = article or ""
+        index.setdefault((_fold_accents(bare), key_article), []).append(record)
+        stripped = _strip_gendered_suffix(bare)
+        if stripped != bare:
+            index.setdefault((_fold_accents(stripped), key_article), []).append(record)
+
+    merged: set[str] = set()
+    for record in records:
+        article, bare = _split_article(record.term)
+        if article is None:
+            target_articles = [""]
+        else:
+            target_articles = _singular_articles_for(article)
+            if not target_articles:
+                continue
+        if not is_plural_form(bare, lexicon):
+            continue
+        matches: list[tuple[str, TermRecord]] = []
+        for candidate in _plural_singular_candidates(bare):
+            key = _fold_accents(candidate)
+            for target_article in target_articles:
+                for candidate_record in index.get((key, target_article), []):
+                    if candidate_record is record:
+                        continue
+                    matches.append((candidate, candidate_record))
+        target = _plural_target(matches)
+        if target is None:
+            continue
+        target.levels.update(record.levels)
+        for notion, rank in record.notions.items():
+            target.notions[notion] = min(target.notions.get(notion, rank), rank)
+        merged.add(record.term.casefold())
+
+    if not merged:
+        return records
+    return [record for record in records if record.term.casefold() not in merged]
+
+
 def sort_key(record: TermRecord) -> tuple[str, str]:
-    bare = strip_leading_article(record.term).casefold()
-    decomposed = unicodedata.normalize("NFKD", bare)
-    without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return (without_accents, record.term.casefold())
+    bare = strip_leading_article(record.term)
+    return (_fold_accents(bare), record.term.casefold())
 
 
 def ordered_notions(record: TermRecord) -> list[str]:
@@ -2561,6 +2682,10 @@ def main(argv: list[str] | None = None) -> int:
             f"excluded proper names and artifacts: {before} -> {len(records)} terms",
             file=sys.stderr,
         )
+
+    before = len(records)
+    records = merge_plural_forms(records, lexicon)
+    print(f"folded plural forms: {before} -> {len(records)} terms", file=sys.stderr)
 
     try:
         if args.out is None or str(args.out) == "-":

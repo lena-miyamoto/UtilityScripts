@@ -782,6 +782,119 @@ def test_merge_plural_article_variants_combines_genders():
     ]
 
 
+def test_merge_plural_forms_folds_adjectives_into_singular(lexicon):
+    records = [
+        _term_record("abierto", "A2", "2.1. Carácter y personalidad"),
+        _term_record("abiertos", "B2", "12.2. Ropa, calzado y complementos"),
+        _term_record("feliz", "B1", "4.1. Relaciones familiares"),
+        _term_record("felices", "B2", "2.1. Carácter y personalidad"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"abierto", "feliz"}
+    assert by_term["abierto"].levels == {"A2", "B2"}
+    assert cervantes_vocab.ordered_notions(by_term["abierto"]) == [
+        "2.1. Carácter y personalidad",
+        "12.2. Ropa, calzado y complementos",
+    ]
+
+
+def test_merge_plural_forms_folds_articled_nouns(lexicon):
+    records = [
+        _term_record("el amigo", "A1", "4.2. Relaciones sociales"),
+        _term_record("los amigos", "A2", "4.1. Relaciones familiares"),
+        _term_record("el/la cliente", "A2", "15.3. Comercio"),
+        _term_record("los/las clientes", "B1", "15.3. Comercio"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"el amigo", "el/la cliente"}
+    assert by_term["el amigo"].levels == {"A1", "A2"}
+    assert by_term["el/la cliente"].levels == {"A2", "B1"}
+
+
+def test_merge_plural_forms_matches_accented_and_z_singulars(lexicon):
+    records = [
+        _term_record("el autobús", "A1", "14.3. Sistema de transporte"),
+        _term_record("los autobuses", "A2", "14.3. Sistema de transporte"),
+        _term_record("la luz", "A2", "15.5. Industria y energía"),
+        _term_record("las luces", "B1", "14.3. Sistema de transporte"),
+        _term_record("la exposición", "A1", "8.2. Espectáculos y exposiciones"),
+        _term_record("las exposiciones", "B2", "8.2. Espectáculos y exposiciones"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"el autobús", "la luz", "la exposición"}
+
+
+def test_merge_plural_forms_resolves_accented_pais(lexicon):
+    records = [
+        _term_record("el país", "A1", "20.2. Geografía"),
+        _term_record("los países", "B1", "17.2. Política y gobierno"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"el país"}
+
+
+def test_merge_plural_forms_keeps_plural_only_terms(lexicon):
+    records = [
+        _term_record("los pantalones", "A1", "12.2. Ropa, calzado y complementos"),
+        _term_record("las tijeras", "B2", "13.6. Higiene"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"los pantalones", "las tijeras"}
+
+
+def test_merge_plural_forms_works_without_articles(lexicon):
+    records = [
+        _term_record("amigo", "A1", "4.2. Relaciones sociales"),
+        _term_record("amigos", "A2", "4.1. Relaciones familiares"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"amigo"}
+
+
+def test_merge_plural_forms_folds_f_el_nouns(lexicon):
+    records = [
+        _term_record("el agua", "A1", "5.2. Bebida"),
+        _term_record("las aguas", "B2", "5.2. Bebida"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"el agua"}
+    assert result[0].levels == {"A1", "B2"}
+
+
+def test_merge_plural_forms_folds_suffixed_gendered_nouns(lexicon):
+    records = [
+        _term_record("el/la veterinario, -a", "A2", "7.1. Profesiones y cargos"),
+        _term_record("los veterinarios", "B1", "7.1. Profesiones y cargos"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+
+    assert {record.term for record in result} == {"el/la veterinario, -a"}
+    assert result[0].levels == {"A2", "B1"}
+
+
+def test_merge_plural_forms_prefers_exact_spelling_on_collision(lexicon):
+    records = [
+        _term_record("la sabana", "B1", "20.2. Geografía"),
+        _term_record("la sábana", "A2", "12.2. Ropa, calzado y complementos"),
+        _term_record("las sábanas", "B2", "12.2. Ropa, calzado y complementos"),
+    ]
+    result = cervantes_vocab.merge_plural_forms(records, lexicon)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"la sabana", "la sábana"}
+    assert by_term["la sábana"].levels == {"A2", "B2"}
+    assert by_term["la sabana"].levels == {"B1"}
+
+
 def test_split_compounds_folds_programacion_qualifiers(lexicon):
     items = [
         cervantes_vocab.RawItem("programación", "B1", "9.5. Televisión y radio", (9, 5)),

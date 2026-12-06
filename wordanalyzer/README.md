@@ -43,9 +43,10 @@ proper-name phrases the default collocation split leaves whole
 Exteriores` -> `el ministro`, `los asuntos exteriores`). Phrases listed in
 `NOUN_COMPOUND_SKIP` stay whole.
 
-A final `EXCLUDED_TERMS` blocklist removes proper names, Spain-specific
+An `EXCLUDED_TERMS` blocklist removes proper names, Spain-specific
 institutions and acronyms, technology acronyms, and the remaining malformed
-rows. Matching is case-sensitive after dropping the leading article, so
+rows before the final plural fold. Matching is case-sensitive after dropping
+the leading article, so
 `el Gordo` is excluded while the adjective `gordo` stays.
 
 The thematic source omits many high-frequency verbs (`querer`, verb `poder`,
@@ -65,6 +66,13 @@ any other collocation. Plural nouns listed under both genders are merged
 (`los pendientes` + `las pendientes` -> `los/las pendientes`). Fixed
 audience qualifiers such as `la programación apta para todos los públicos`
 are folded into their headword (`la programación`).
+
+A plural term is folded into its singular when both forms are present
+(`abiertos` -> `abierto`, `los amigos` -> `el amigo`), combining their levels
+and notion labels. Matching ignores accent placement and the `-z`/`-c`
+alternation, so `los autobuses` finds `el autobús` and `las luces` finds
+`la luz`. Plural-only entries such as `los pantalones` and `las tijeras`
+stay as they are.
 
 Gendered adjective variants are merged: when both forms exist as bare
 terms, the feminine one is folded into the masculine (`adoptiva` -> `adoptivo`,
