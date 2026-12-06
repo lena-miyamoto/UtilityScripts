@@ -27,6 +27,7 @@ Holds `env.ANTHROPIC_AUTH_TOKEN`. Never dump it, whole or partial — every tool
 - **Run every custom script through the memory-capped runner.** Any custom script you write or execute — Python, TypeScript/Node, `awk`, shell, another interpreter — must start through `$CLAUDE_CONFIG_DIR/scripts/run-limited.sh` (default `~/.claude/scripts/run-limited.sh`), e.g. `~/.claude/scripts/run-limited.sh python3 script.py`. Never run a custom script directly.
   - Runner caps the whole process tree at half of usable physical RAM: `min(usable - reserve, usable / 2)`, with `usable = MemAvailable - swap in use` and `reserve = max(2 GiB, MemTotal / 4)`. Swap never counts toward the budget; kills on overflow.
   - Lower cap per run with `--max-memory <bytes>`; value above default ignored.
+  - **Exempt:** repo-shipped, permission-allow-listed test wrappers under a repository's `.claude/scripts/` run bare per that repo's own rule; the run-limited rule stays intact for all other custom scripts.
 - **Split the memory budget across parallel runs.** Start N custom scripts at once → compute the default cap once with the formula above, divide it by N, and pass each share as `--max-memory`.
   - Per-process share below 1 GiB → run fewer processes in parallel.
   - Runner sees one process at a time, cannot account for siblings.

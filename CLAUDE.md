@@ -32,7 +32,10 @@ Before committing, verify no confidential values were added to tracked files.
   - Without `bwrap`, fall back to `pnpm run test` from the repo root.
   - When the wrapper is available, never run bare `vitest` — it bypasses the read-only, network-isolated sandbox.
   - Plugin-folder tests such as `plugins/statusline/hooks/statusline.test.ts` are outside the vitest `tests/**` glob — run them with `claude plugin test <plugin>`.
-- **`ruff` and `rumdl` run only through `uv run`** — never the bare binaries, and never as availability probes: `ruff --version`, `rumdl --help`, and directory-specific binary paths all trigger permission prompts.
+- **Run both bwrap wrappers bare — this is the only sanctioned invocation.** The permission allow rule matches the wrapper as a single leaf command plus its arguments → the wrapper binary must start the command line, repo-relative (`.claude/scripts/…` or `./.claude/scripts/…`); its own arguments — `-C DIR`, pytest filters — are allowed.
+  - Forbidden: pipe (`| tail`), chain (`&&`, `||`, `;`), shell or runner prefix (`sh`, `bash`, `uv run`, `pnpm`, …), absolute path, second command on the line.
+  - Anything else adds an unallowed leaf command or an unmatched path → the hook prompts instead of running.
+- **`ruff` and `rumdl` run only through `uv run`** — never the bare binaries, never as availability probes: `ruff --version`, `rumdl --help`, and directory-specific binary paths all trigger permission prompts.
   - Use `uv run lint`, `uv run lint-md`, `uv run ruff check …`, `uv run ruff format …`, or `uv run rumdl check …` / `uv run rumdl fmt …`.
 - **Python floor is 3.13+.** `requires-python = ">=3.13"` and every documented Python requirement says 3.13+. Never raise the floor, bump `requires-python`, or update a documented Python version on your own — ask the user first.
 - Do not run destructive scripts or commands without explicit user intent.
