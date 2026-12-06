@@ -7,7 +7,9 @@ Custom Claude Code statusline, packaged as a marketplace plugin. Two parts:
 - `hooks/register.ts` — per-row body for the subagent panel via the `AgentRow`
   render hook, showing name, type, status, label, model, effort, context usage
   and cost. Runs on the engine's own refresh cadence; every value comes from the
-  row's props, so the module reads no transcript and needs no `$.fs`.
+  row's props, so the module reads no transcript and needs no `$.fs`. DeepSeek
+  agents are re-priced from the row's `usage` counts with DeepSeek rates rather
+  than the engine's Anthropic fallback.
 
 See [`statusline/README.md`](statusline/README.md) for the main bar's script
 contract and layout.

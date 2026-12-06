@@ -14,8 +14,11 @@ Layout, left to right:
 - `[agent]` — sub-agent name, shown only inside a sub-agent
 - `⚡effort` — reasoning effort level, shown only if set
 - `🧠` — thinking mode is enabled
-- `[bar]` — 16-char context-window usage bar, green→blue→yellow→orange→red as
-  used % climbs (red forced when `exceeds_200k_tokens`)
+- `[bar]` — 16-char context-window usage bar, filled by used % and colored by
+  absolute tokens. Claude: green ≤100k, blue ≤150k, yellow ≤250k, orange
+  ≤300k, red over 300k. DeepSeek: green ≤128k, blue ≤150k, yellow ≤200k,
+  orange ≤350k, red over 350k. At ≥90% used the bar is red regardless of token
+  count, so a nearly full 200k window does not render yellow.
 - `used%` — context window used, same color as the bar
 - `in/size` — raw input tokens / context-window size, humanized (k/M)
 - `♻️ cache` — cache-read input tokens this turn, shown only if > 0
@@ -70,4 +73,7 @@ It replaces the removed `CLAUDE_MONTHLY_BUDGET` (which defaulted to 200); set
   (`pyproject.toml`); this directory has no `pyproject.toml` of its own.
 
 Subagent rows are customized by the plugin's `hooks/register.ts` (`AgentRow`
-render hook), which lives beside this directory, not here.
+render hook), which lives beside this directory, not here. They use the same
+per-model token thresholds and re-price DeepSeek agents from the row's `usage`
+counts with the same peak/off-peak rates; other models keep the engine's
+`cost.usd`.

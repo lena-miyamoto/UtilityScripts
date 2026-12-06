@@ -3,7 +3,10 @@ import {
   formatAgentRow,
   register,
 } from "../../../../plugins/statusline/hooks/register";
-import type { RowProps } from "../../../../plugins/statusline/hooks/register";
+import type {
+  RowProps,
+  TokenUsage,
+} from "../../../../plugins/statusline/hooks/register";
 
 // These escape sequences are part of `formatAgentRow`'s observable contract.
 // A rewrite must emit byte-identical output, colors included — hence they are
@@ -301,64 +304,101 @@ describe("formatAgentRow — context usage", () => {
     ).toBe("a  · unknown  ⚡?");
   });
 
-  it("colors 100% usage red", () => {
+  it("colors 0 tokens green", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 100, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${RED}100%${RST} 100/100`);
+      formatAgentRow({ name: "a", tokenCount: 0, contextWindowSize: 1_000_000 }),
+    ).toBe(`a  · unknown  ⚡?  ${GREEN}0%${RST} 0/1.0M`);
   });
 
-  it("colors 81% usage red", () => {
+  it("colors 100k tokens green", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 81, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${RED}81%${RST} 81/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 100_000,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${GREEN}10%${RST} 100k/1.0M`);
   });
 
-  it("colors 80% usage orange (threshold is exclusive)", () => {
+  it("colors 100001 tokens blue", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 80, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${ORANGE}80%${RST} 80/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 100_001,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${BLUE}10%${RST} 100k/1.0M`);
   });
 
-  it("colors 66% usage orange", () => {
+  it("colors 150k tokens blue", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 66, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${ORANGE}66%${RST} 66/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 150_000,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${BLUE}15%${RST} 150k/1.0M`);
   });
 
-  it("colors 65% usage yellow", () => {
+  it("colors 150001 tokens yellow", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 65, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${YELLOW}65%${RST} 65/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 150_001,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${YELLOW}15%${RST} 150k/1.0M`);
   });
 
-  it("colors 51% usage yellow", () => {
+  it("colors 250k tokens yellow", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 51, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${YELLOW}51%${RST} 51/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 250_000,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${YELLOW}25%${RST} 250k/1.0M`);
   });
 
-  it("colors 50% usage blue", () => {
+  it("colors 250001 tokens orange", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 50, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${BLUE}50%${RST} 50/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 250_001,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${ORANGE}25%${RST} 250k/1.0M`);
   });
 
-  it("colors 16% usage blue", () => {
+  it("colors 300k tokens orange", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 16, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${BLUE}16%${RST} 16/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 300_000,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${ORANGE}30%${RST} 300k/1.0M`);
   });
 
-  it("colors 15% usage green", () => {
+  it("colors 300001 tokens red", () => {
     expect(
-      formatAgentRow({ name: "a", tokenCount: 15, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${GREEN}15%${RST} 15/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 300_001,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${RED}30%${RST} 300k/1.0M`);
   });
 
-  it("colors 0% usage green", () => {
+  it("colors by absolute tokens, not percentage", () => {
+    // 16% of 1M is 160k tokens: yellow, though the percentage is low.
     expect(
-      formatAgentRow({ name: "a", tokenCount: 0, contextWindowSize: 100 }),
-    ).toBe(`a  · unknown  ⚡?  ${GREEN}0%${RST} 0/100`);
+      formatAgentRow({
+        name: "a",
+        tokenCount: 160_000,
+        contextWindowSize: 1_000_000,
+      }),
+    ).toBe(`a  · unknown  ⚡?  ${YELLOW}16%${RST} 160k/1.0M`);
   });
 
   it("rounds a fractional percentage half up", () => {
@@ -428,6 +468,76 @@ describe("formatAgentRow — context usage", () => {
   });
 });
 
+describe("formatAgentRow — deepseek context thresholds", () => {
+  const deepseekRow = (tokenCount: number): RowProps => ({
+    name: "a",
+    model: "deepseek-flash",
+    tokenCount,
+    contextWindowSize: 1_000_000,
+  });
+
+  it("colors 128k tokens green", () => {
+    expect(formatAgentRow(deepseekRow(128_000))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${GREEN}13%${RST} 128k/1.0M`,
+    );
+  });
+
+  it("colors 128001 tokens blue", () => {
+    expect(formatAgentRow(deepseekRow(128_001))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${BLUE}13%${RST} 128k/1.0M`,
+    );
+  });
+
+  it("colors 150k tokens blue", () => {
+    expect(formatAgentRow(deepseekRow(150_000))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${BLUE}15%${RST} 150k/1.0M`,
+    );
+  });
+
+  it("colors 150001 tokens yellow", () => {
+    expect(formatAgentRow(deepseekRow(150_001))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${YELLOW}15%${RST} 150k/1.0M`,
+    );
+  });
+
+  it("colors 200k tokens yellow", () => {
+    expect(formatAgentRow(deepseekRow(200_000))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${YELLOW}20%${RST} 200k/1.0M`,
+    );
+  });
+
+  it("colors 200001 tokens orange", () => {
+    expect(formatAgentRow(deepseekRow(200_001))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${ORANGE}20%${RST} 200k/1.0M`,
+    );
+  });
+
+  it("colors 350k tokens orange", () => {
+    expect(formatAgentRow(deepseekRow(350_000))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${ORANGE}35%${RST} 350k/1.0M`,
+    );
+  });
+
+  it("colors 350001 tokens red", () => {
+    expect(formatAgentRow(deepseekRow(350_001))).toBe(
+      `a  · unknown  DeepSeek Flash ⚡?  ${RED}35%${RST} 350k/1.0M`,
+    );
+  });
+
+  it("picks thresholds by model family", () => {
+    const claudeRow: RowProps = {
+      name: "a",
+      model: "claude-sonnet-5-5",
+      tokenCount: 110_000,
+      contextWindowSize: 1_000_000,
+    };
+    expect(formatAgentRow(claudeRow)).toContain(`${BLUE}11%`);
+    expect(formatAgentRow({ ...claudeRow, model: "deepseek-flash" })).toContain(
+      `${GREEN}11%`,
+    );
+  });
+});
+
 describe("formatAgentRow — cost", () => {
   it("omits cost when absent", () => {
     expect(formatAgentRow({ name: "a" })).toBe("a  · unknown  ⚡?");
@@ -476,6 +586,314 @@ describe("formatAgentRow — cost", () => {
   });
 });
 
+describe("formatAgentRow — deepseek pricing", () => {
+  // 2026-09-15 is a Tuesday; 02:00Z is in the 01:00–04:00 peak window.
+  const PEAK = new Date("2026-09-15T02:00:00Z");
+  const OFF_PEAK = new Date("2026-09-15T12:00:00Z");
+
+  const tokenUsage = (overrides: Partial<TokenUsage> = {}): TokenUsage => ({
+    model: "deepseek-flash",
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+    ...overrides,
+  });
+
+  it("prices flash input at the peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+          cost: { usd: 99 },
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.30");
+  });
+
+  it("halves the flash price off-peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.15");
+  });
+
+  it("prices flash output at the peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ output_tokens: 1_000_000 })],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $1.20");
+  });
+
+  it("prices flash cache reads at the peak cache-hit rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ cache_read_input_tokens: 10_000_000 })],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.06");
+  });
+
+  it("prices flash cache reads at the off-peak cache-hit rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ cache_read_input_tokens: 10_000_000 })],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.03");
+  });
+
+  it("prices pro cache reads at the peak cache-hit rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [
+            tokenUsage({
+              model: "deepseek-v4-pro",
+              cache_read_input_tokens: 10_000_000,
+            }),
+          ],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $0.44");
+  });
+
+  it("prices pro cache reads at the off-peak cache-hit rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [
+            tokenUsage({
+              model: "deepseek-v4-pro",
+              cache_read_input_tokens: 10_000_000,
+            }),
+          ],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $0.22");
+  });
+
+  it("prices flash output at the off-peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ output_tokens: 1_000_000 })],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.60");
+  });
+
+  it("prices pro output at the peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [
+            tokenUsage({ model: "deepseek-v4-pro", output_tokens: 1_000_000 }),
+          ],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $3.96");
+  });
+
+  it("prices pro input at the off-peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [
+            tokenUsage({ model: "deepseek-v4-pro", input_tokens: 1_000_000 }),
+          ],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $0.66");
+  });
+
+  it("prices pro input at the peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [tokenUsage({ model: "deepseek-v4-pro", input_tokens: 1_000_000 })],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $1.32");
+  });
+
+  it("prices pro output at the off-peak rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [tokenUsage({ model: "deepseek-v4-pro", output_tokens: 1_000_000 })],
+        },
+        OFF_PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $1.98");
+  });
+
+  it("bills cache writes at the cache-miss rate", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-v4-pro",
+          usage: [
+            tokenUsage({
+              model: "deepseek-v4-pro",
+              cache_creation_input_tokens: 1_000_000,
+            }),
+          ],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek V4 Pro ⚡?  💳 $1.32");
+  });
+
+  it("sums entries and prices each by its own model", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [
+            tokenUsage({ input_tokens: 1_000_000 }),
+            tokenUsage({ model: "deepseek-v4-pro", input_tokens: 1_000_000 }),
+          ],
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $1.62");
+  });
+
+  it("treats weekends as off-peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        new Date("2026-09-20T02:00:00Z"), // Sunday
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.15");
+  });
+
+  it("treats the 04:00 boundary as off-peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        new Date("2026-09-15T04:00:00Z"),
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.15");
+  });
+
+  it("treats 08:00 as peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        new Date("2026-09-15T08:00:00Z"),
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.30");
+  });
+
+  it("treats the 10:00 boundary as off-peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        new Date("2026-09-15T10:00:00Z"),
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.15");
+  });
+
+  it("treats Saturday as off-peak", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "deepseek-flash",
+          usage: [tokenUsage({ input_tokens: 1_000_000 })],
+        },
+        new Date("2026-09-19T02:00:00Z"), // Saturday
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $0.15");
+  });
+
+  it("keeps the engine cost for non-deepseek usage", () => {
+    expect(
+      formatAgentRow(
+        {
+          name: "a",
+          model: "claude-sonnet-5-5",
+          usage: [tokenUsage({ model: "claude-sonnet-5-5", input_tokens: 1_000_000 })],
+          cost: { usd: 1.25 },
+        },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  Claude Sonnet 5.5 ⚡?  💳 $1.25");
+  });
+
+  it("keeps the engine cost when usage is empty", () => {
+    expect(
+      formatAgentRow(
+        { name: "a", model: "deepseek-flash", usage: [], cost: { usd: 1.25 } },
+        PEAK,
+      ),
+    ).toBe("a  · unknown  DeepSeek Flash ⚡?  💳 $1.25");
+  });
+});
+
 describe("formatAgentRow — full output", () => {
   it("combines every section in order", () => {
     expect(
@@ -491,7 +909,7 @@ describe("formatAgentRow — full output", () => {
         cost: { usd: 1.25 },
       }),
     ).toBe(
-      `Code reviewer ${DIM}(general-purpose)${RST}  ✓ completed  ${DIM}review${RST}  Claude Sonnet 5.5 ⚡medium  ${YELLOW}62%${RST} 123k/200k  💳 $1.25`,
+      `Code reviewer ${DIM}(general-purpose)${RST}  ✓ completed  ${DIM}review${RST}  Claude Sonnet 5.5 ⚡medium  ${BLUE}62%${RST} 123k/200k  💳 $1.25`,
     );
   });
 

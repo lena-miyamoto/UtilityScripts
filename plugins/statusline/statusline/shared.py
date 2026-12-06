@@ -72,19 +72,48 @@ def _num_str(v):
     return str(int(v)) if v == int(v) else str(v)
 
 
-def bar(used, length, force_red=False):
-    """Render a ``length``-char context bar; green→blue→yellow→orange→red."""
+# Context-usage color limits in tokens: each color covers usage up to its
+# limit; usage beyond the last limit is red. DeepSeek models use their own
+# limits; the color sequence is the same.
+CLAUDE_CONTEXT_TOKEN_LIMITS = (
+    (100_000, GREEN),
+    (150_000, BLUE),
+    (250_000, YELLOW),
+    (300_000, ORANGE),
+)
+DEEPSEEK_CONTEXT_TOKEN_LIMITS = (
+    (128_000, GREEN),
+    (150_000, BLUE),
+    (200_000, YELLOW),
+    (350_000, ORANGE),
+)
+
+
+def context_color(tokens, deepseek=False):
+    """Usage color by absolute token count; ``None``/unparseable counts as 0.
+
+    ``NaN`` and ``inf`` compare false against every limit, so they render red.
+    """
+    try:
+        n = float(tokens)
+    except (TypeError, ValueError):
+        n = 0.0
+    limits = DEEPSEEK_CONTEXT_TOKEN_LIMITS if deepseek else CLAUDE_CONTEXT_TOKEN_LIMITS
+    for limit, clr in limits:
+        if n <= limit:
+            return clr
+    return RED
+
+
+def bar(used, length, tokens, deepseek=False):
+    """Render a ``length``-char context bar; colored by absolute ``tokens``.
+
+    Fill reflects ``used`` percent; green→blue→yellow→orange→red follows the
+    token thresholds for the active model family. Usage at or above 90% is red
+    regardless of tokens, so a nearly full small window never renders yellow.
+    """
     used_int = round_half_up(float(used))
-    if force_red or used_int > 80:
-        clr = RED
-    elif used_int > 65:
-        clr = ORANGE
-    elif used_int > 50:
-        clr = YELLOW
-    elif used_int > 15:
-        clr = BLUE
-    else:
-        clr = GREEN
+    clr = RED if used_int >= 90 else context_color(tokens, deepseek)
     filled = round_half_up(used_int * length / 100)
     if filled > length:
         filled = length
@@ -105,7 +134,10 @@ _HAIKU3 = {"in": 0.8, "out": 4, "cw": 1, "cr": 0.08}
 
 
 def is_deepseek_peak(ts_ms):
-    """DeepSeek peak window: 01:00–04:00 and 06:00–10:00 UTC, Mon–Fri."""
+    """DeepSeek peak window: 01:00–04:00 and 06:00–10:00 UTC, Mon–Fri.
+
+    Chinese public holidays are off-peak; they are not modeled here.
+    """
     if ts_ms is None:
         ts_ms = time.time() * 1000
     dt = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)

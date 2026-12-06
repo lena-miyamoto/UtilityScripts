@@ -58,15 +58,23 @@ def render(data):
     rate_5h = get(data, "rate_limits", "five_hour", "used_percentage")
     rate_1m = get(data, "rate_limits", "one_minute", "used_percentage")
     agent_name = s(get(data, "agent", "name"))
-    exceeds_200k = get(data, "exceeds_200k_tokens") is True
     session_cost = get(data, "cost", "total_cost_usd")
+    model_id = s(get(data, "model", "id")).lower()
+    is_deepseek = model_id.startswith("deepseek") or "deepseek" in model.lower()
 
-    # Context window bar
+    # Context window bar — color follows absolute token usage, fill follows %.
     if used is not None:
         in_str = fmt(total_in)
         size_str = fmt(ctx_size) if ctx_size else "--"
         cache_str = fmt(cache_read) if cache_read > 0 else ""
-        ctx_part = f"{bar(used, 16, force_red=exceeds_200k)}  {in_str}/{size_str}"
+        used_tokens = (
+            total_in
+            if isinstance(total_in, (int, float))
+            else (float(used) * ctx_size / 100 if ctx_size else 0)
+        )
+        ctx_part = (
+            f"{bar(used, 16, used_tokens, deepseek=is_deepseek)}  {in_str}/{size_str}"
+        )
         if cache_str:
             ctx_part += f"  ♻️ {cache_str}"
     else:
@@ -116,9 +124,6 @@ def render(data):
     # Cost — DeepSeek recomputes its session spend from its own JSONL log
     # instead of trusting data.cost.total_cost_usd (harness falls back to
     # Anthropic pricing for unrecognized models).
-    model_id = s(get(data, "model", "id")).lower()
-    is_deepseek = model_id.startswith("deepseek") or "deepseek" in model.lower()
-
     def deepseek_ceiling():
         if not is_deepseek or not ctx_size:
             return ""

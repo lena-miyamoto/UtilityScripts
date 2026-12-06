@@ -82,6 +82,47 @@ def test_num_str():
     assert shared._num_str(200.5) == "200.5"
 
 
+def test_context_color_token_thresholds():
+    assert shared.context_color(0) == shared.GREEN
+    assert shared.context_color(100_000) == shared.GREEN
+    assert shared.context_color(100_001) == shared.BLUE
+    assert shared.context_color(150_000) == shared.BLUE
+    assert shared.context_color(150_001) == shared.YELLOW
+    assert shared.context_color(250_000) == shared.YELLOW
+    assert shared.context_color(250_001) == shared.ORANGE
+    assert shared.context_color(300_000) == shared.ORANGE
+    assert shared.context_color(300_001) == shared.RED
+    assert shared.context_color(None) == shared.GREEN
+
+
+def test_context_color_deepseek_token_thresholds():
+    assert shared.context_color(0, deepseek=True) == shared.GREEN
+    assert shared.context_color(128_000, deepseek=True) == shared.GREEN
+    assert shared.context_color(128_001, deepseek=True) == shared.BLUE
+    assert shared.context_color(150_000, deepseek=True) == shared.BLUE
+    assert shared.context_color(150_001, deepseek=True) == shared.YELLOW
+    assert shared.context_color(200_000, deepseek=True) == shared.YELLOW
+    assert shared.context_color(200_001, deepseek=True) == shared.ORANGE
+    assert shared.context_color(350_000, deepseek=True) == shared.ORANGE
+    assert shared.context_color(350_001, deepseek=True) == shared.RED
+    assert shared.context_color(None, deepseek=True) == shared.GREEN
+
+
+def test_context_color_thresholds_differ_by_model_family():
+    assert shared.context_color(110_000) == shared.BLUE
+    assert shared.context_color(110_000, deepseek=True) == shared.GREEN
+    assert shared.context_color(220_000) == shared.YELLOW
+    assert shared.context_color(220_000, deepseek=True) == shared.ORANGE
+
+
+def test_bar_colors_by_tokens_not_percent():
+    # 25% used but 320k tokens: red, with the fill still at a quarter.
+    out = shared.bar(25, 16, 320_000)
+    assert shared.RED in out
+    assert out.count("█") == 4
+    assert "25%" in out
+
+
 # ---------------------------------------------------------------------------
 # model_rates
 # ---------------------------------------------------------------------------
@@ -359,6 +400,71 @@ def test_render_model_and_context(monkeypatch):
     assert "♻️ 5k" in out
     assert "💳 $0.05 | $1.23" in out
     assert "/ $" not in out
+    assert f"[{shared.GREEN}" in out  # 80k tokens
+
+
+def test_render_bar_color_uses_total_input_tokens(monkeypatch):
+    # 10% of the window (→ 64k via the fallback) but 320k tokens: red, not the
+    # percentage's color.
+    out = render(
+        _data(
+            context_window={
+                "used_percentage": 10,
+                "total_input_tokens": 320_000,
+                "context_window_size": 640_000,
+                "current_usage": {},
+            }
+        ),
+        monkeypatch=monkeypatch,
+    )
+    assert f"[{shared.RED}" in out
+
+
+def test_render_bar_color_falls_back_to_percent(monkeypatch):
+    # No total_input_tokens: 50% of 640k still means 320k tokens.
+    out = render(
+        _data(
+            context_window={
+                "used_percentage": 50,
+                "context_window_size": 640_000,
+            }
+        ),
+        monkeypatch=monkeypatch,
+    )
+    assert f"[{shared.RED}" in out
+
+
+def test_render_deepseek_bar_uses_deepseek_thresholds(monkeypatch):
+    # 110k tokens: green under DeepSeek limits.
+    out = render(
+        _data(
+            model={"display_name": "deepseek-flash", "id": "deepseek-flash"},
+            context_window={
+                "used_percentage": 27,
+                "total_input_tokens": 110_000,
+                "context_window_size": 400_000,
+                "current_usage": {},
+            },
+        ),
+        monkeypatch=monkeypatch,
+    )
+    assert f"[{shared.GREEN}" in out
+
+
+def test_render_claude_bar_uses_claude_thresholds(monkeypatch):
+    # The same 110k tokens is blue under Claude limits.
+    out = render(
+        _data(
+            context_window={
+                "used_percentage": 27,
+                "total_input_tokens": 110_000,
+                "context_window_size": 400_000,
+                "current_usage": {},
+            },
+        ),
+        monkeypatch=monkeypatch,
+    )
+    assert f"[{shared.BLUE}" in out
 
 
 def test_render_empty_context(monkeypatch):
