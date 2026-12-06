@@ -30,6 +30,8 @@
       "Skill(write-unit-test)"
     ],
     "ask": [
+      "Edit(./**/*.csv)",
+      "Edit(./**/*.svg)",
       "Bash(uv run pytest)",
       "Bash(uv run pytest *)",
       "Bash(pytest)",
@@ -39,8 +41,6 @@
       "Bash(uv run --project * pytest*)"
     ],
     "deny": [
-      "Edit(./**/*.csv)",
-      "Edit(./**/*.svg)",
       "Read(./**/.env*)",
       "Edit(./**/.env*)",
       "Read(./**/__pycache__/**)",
