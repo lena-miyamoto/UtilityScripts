@@ -28,11 +28,13 @@
     ],
     "Bash": [
       "^uv --(version|help)$",
+      "^git --(version|help)$",
       "^npm --(version|help)$",
       "^pnpm --(version|help)$",
       "^node --(check|version|help)$",
       "^bwrap --(version|help)$",
       "^claude --(version|help)$",
+      "^claude plugin --help$",
       "^python3? --(version|help)$",
       "^(?:{global-conf-dir}/scripts/run-limited\\.sh )?python3? ['\\\"]?{global-conf-dir}/plugins/cache/lena-miyamoto/dev-utils/[0-9\\.]+/skills/csv-tool/scripts/csv-util\\.py['\\\"]?(\\s|$)",
       "^pip3? (list|show|check|freeze)(\\s|$)",
