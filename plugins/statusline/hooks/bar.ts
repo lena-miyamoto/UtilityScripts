@@ -16,12 +16,14 @@ import type {
 
 import type { StatuslineSnapshot } from "../types";
 import {
+  CONTEXT_COLOR,
   contextBar,
   fmt,
   isDeepSeekModel,
   numStr,
   parseTimestampMs,
   roundHalfUp,
+  type ContextColor,
 } from "./pricing";
 
 type StatusLineRender = RenderInput<"StatusLine">;
@@ -65,7 +67,7 @@ export function fitSegments(
   return result;
 }
 
-export function budgetColor(percentLeft: number): string {
+export function budgetColor(percentLeft: number): ContextColor {
   if (percentLeft <= 10) return "red";
   if (percentLeft <= 25) return "orange";
   if (percentLeft <= 50) return "yellow";
@@ -111,10 +113,10 @@ function stateGlyph(
   working: boolean,
 ): Segment {
   if (working || snapshot.sessionState === "busy") {
-    return { text: "✳", color: "yellow" };
+    return { text: "✳", color: CONTEXT_COLOR.yellow };
   }
   if (snapshot.sessionState === "waiting") {
-    return { text: "⏸", color: "yellow" };
+    return { text: "⏸", color: CONTEXT_COLOR.yellow };
   }
   return { text: "∘", dim: true };
 }
@@ -150,10 +152,10 @@ export function buildMainRow(
     const bar = contextBar(used, 16, tokens, deepseek);
     segments.push(
       { text: "[" },
-      { text: bar.filled, color: bar.color },
+      { text: bar.filled, color: CONTEXT_COLOR[bar.color] },
       { text: bar.empty, dim: true },
       { text: "] " },
-      { text: `${bar.percent}%`, color: bar.color },
+      { text: `${bar.percent}%`, color: CONTEXT_COLOR[bar.color] },
       {
         text: `  ${fmt(tokens)}/${fmt(snapshot.context.window)}`,
       },
@@ -182,7 +184,7 @@ export function buildMainRow(
     if (limit.percentUsed < rateThreshold(limit.kind)) continue;
     segments.push({
       text: `  ${rateIcon(limit.kind)} ${rateLabel(limit.kind)}${roundHalfUp(limit.percentUsed)}%`,
-      color: limit.percentUsed >= 90 ? "red" : "yellow",
+      color: CONTEXT_COLOR[limit.percentUsed >= 90 ? "red" : "yellow"],
       optional: true,
     });
   }
@@ -199,7 +201,7 @@ export function buildMainRow(
     );
     segments.push(
       { text: ` / $${numStr(snapshot.budgetUsd)} · ` },
-      { text: `${left}%`, color: budgetColor(left) },
+      { text: `${left}%`, color: CONTEXT_COLOR[budgetColor(left)] },
     );
   }
 
@@ -253,13 +255,16 @@ export function buildDetailRow(
         : "";
     parts.push({
       text: `${rateIcon(limit.kind)} ${rateLabel(limit.kind)} ${roundHalfUp(limit.percentUsed)}%${reset}`,
-      color: limit.percentUsed >= 90 ? "red" : undefined,
+      color: limit.percentUsed >= 90 ? CONTEXT_COLOR.red : undefined,
       optional: true,
     });
   }
 
   if (snapshot.sessionState === "waiting" && snapshot.waitingFor) {
-    parts.push({ text: `⏸ ${snapshot.waitingFor}`, color: "yellow" });
+    parts.push({
+      text: `⏸ ${snapshot.waitingFor}`,
+      color: CONTEXT_COLOR.yellow,
+    });
   }
 
   const joined: Segment[] = [];

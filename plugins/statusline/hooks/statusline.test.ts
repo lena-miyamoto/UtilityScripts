@@ -22,6 +22,7 @@ const USAGE = {
 async function startTerminalSession(
   $: Parameters<TestBody>[0],
   on: Parameters<TestBody>[1],
+  usage = USAGE,
 ): Promise<void> {
   mock.clock(on);
   mock.env(on, {
@@ -39,7 +40,7 @@ async function startTerminalSession(
     },
   }));
   on("session.turns", () => ({ value: 3 }));
-  on("session.usage", () => ({ value: USAGE }));
+  on("session.usage", () => ({ value: usage }));
   on("session.cwd", () => ({ value: "/repo" }));
   on("agent.list", () => ({ value: [] }));
   on("vcs.detect", () => ({
@@ -91,6 +92,35 @@ test("draws the main row and the detail row", async ($, on) => {
   expect(detail?.text).toContain("💾 warm");
   expect(detail?.text).toContain("⏰ 5h 72%");
   expect(await ui.keepsBeneath()).toBe(false);
+
+  await ui.unmount();
+});
+
+test("colors a DeepSeek bar orange above 200k tokens", async ($, on) => {
+  await startTerminalSession($, on, {
+    ...USAGE,
+    context: { tokens: 308_000, window: 400_000, percent: 77 },
+  });
+
+  const ui = await $.ui.mount({
+    plugin: "statusline",
+    component: "StatusLine",
+    surface: "terminal",
+    requestId: "statusline-orange",
+    props: {
+      text: null,
+      isManaged: false,
+      isWorking: false,
+      maxRows: 1,
+      columns: 200,
+    },
+  });
+
+  const texts = await ui.findAll({ type: "Text" });
+  expect(texts.find((el) => el.text === "█".repeat(12))?.props.color).toBe(
+    "#d97757",
+  );
+  expect(texts.find((el) => el.text === "77%")?.props.color).toBe("#d97757");
 
   await ui.unmount();
 });

@@ -18,6 +18,22 @@ export type TokenUsage = {
 
 export type ContextColor = "green" | "blue" | "yellow" | "orange" | "red";
 
+/**
+ * A `ContextColor` as a color string the engine's `Text` accepts.
+ *
+ * A bare ANSI name such as `"green"` is not a theme key, so the engine
+ * resolves it to no color and the run draws in the terminal's default color.
+ * Hex is the portable form every surface and renderer understands; the values
+ * match the engine's own red/blue/green/yellow/orange accents.
+ */
+export const CONTEXT_COLOR: Record<ContextColor, string> = {
+  green: "#16a34a",
+  blue: "#6a9bcc",
+  yellow: "#ca8a04",
+  orange: "#d97757",
+  red: "#dc2626",
+};
+
 const ZERO: ModelRates = { in: 0, out: 0, cw: 0, cr: 0 };
 
 // Source: https://platform.claude.com/docs/en/about-claude/pricing

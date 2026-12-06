@@ -7,6 +7,7 @@ import {
   formatDuration,
   segmentsText,
 } from "../../../plugins/statusline/hooks/bar";
+import { CONTEXT_COLOR } from "../../../plugins/statusline/hooks/pricing";
 import type { StatuslineSnapshot } from "../../../plugins/statusline/types";
 
 function snapshot(
@@ -49,7 +50,7 @@ describe("buildMainRow", () => {
       false,
     );
     expect(row.find((segment) => segment.text.includes("█"))?.color).toBe(
-      "blue",
+      CONTEXT_COLOR.blue,
     );
   });
 
@@ -59,7 +60,7 @@ describe("buildMainRow", () => {
       false,
     );
     expect(row.find((segment) => segment.text.includes("█"))?.color).toBe(
-      "red",
+      CONTEXT_COLOR.red,
     );
   });
 
