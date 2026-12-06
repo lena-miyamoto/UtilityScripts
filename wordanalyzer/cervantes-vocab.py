@@ -4,7 +4,8 @@
 Exports the "Nociones específicas" inventories for A1-A2 and B1-B2 to a
 single CSV file.  The lists are thematic, not frequency lists: a term can
 appear under several notions and at several levels.  Duplicate rows are
-merged and their notion labels are joined with commas.
+merged and their notion labels are joined with commas; the levels column
+keeps only the lowest level.
 
 The source pages do not tag gender, part of speech, regional usage, or
 frequency.  This script reconstructs those where possible:
@@ -2386,8 +2387,8 @@ def write_csv(records: list[TermRecord], stream) -> None:
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["term", "levels", "notions"])
     for record in sorted(records, key=sort_key):
-        levels = sorted(record.levels, key=LEVEL_ORDER.__getitem__)
-        writer.writerow([record.term, ", ".join(levels), ", ".join(ordered_notions(record))])
+        level = min(record.levels, key=LEVEL_ORDER.__getitem__)
+        writer.writerow([record.term, level, ", ".join(ordered_notions(record))])
 
 
 def fetch_source(key: str, url: str, cache_dir: Path, *, offline: bool, refresh: bool) -> str:

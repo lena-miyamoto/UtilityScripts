@@ -79,8 +79,9 @@ forms are marked `person` in the lexicon are merged, because stem-alike
 inanimates (`la oliva` / `el olivo`, `la cereza` / `el cerezo`) must stay apart.
 This stage is also skipped with `--no-articles`.
 
-CSV columns: `term,levels,notions`. Notions are ordered A1 → A2 → B1 → B2,
-then by notion number as a proxy for meaning frequency.
+CSV columns: `term,levels,notions`. A term that appears at several levels
+shows only its lowest level. Notions are ordered A1 → A2 → B1 → B2, then by
+notion number as a proxy for meaning frequency.
 
 `cervantes-lexicon.tsv` is the editable configuration: stopwords,
 Spain-only terms, proper nouns, adjectives, person nouns for the gendered

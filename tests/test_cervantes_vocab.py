@@ -821,5 +821,5 @@ def test_write_csv(lexicon):
     cervantes_vocab.write_csv(records, stream)
     assert stream.getvalue().splitlines() == [
         "term,levels,notions",
-        'la cabeza,"A1, B1","1.1. Partes del cuerpo, 1.2. Características físicas"',
+        'la cabeza,A1,"1.1. Partes del cuerpo, 1.2. Características físicas"',
     ]
