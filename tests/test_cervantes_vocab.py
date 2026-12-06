@@ -687,6 +687,125 @@ def test_merge_gendered_nouns_is_skipped_without_articles(lexicon):
     assert {record.term for record in result} == {"la veterinaria", "el veterinario"}
 
 
+def test_exclude_terms_drops_curated_terms_case_sensitively():
+    records = [
+        _term_record("Saturno", "B2", "20.1. Universo y espacio"),
+        _term_record("el rENFE", "B2", "14.3. Sistema de transporte"),
+        _term_record("gordo", "A1", "1.2. Características físicas"),
+        _term_record("el Gordo", "B1", "8.4. Juegos"),
+        _term_record("el océano Ártico", "B1", "20.2. Geografía"),
+        _term_record("África", "B1", "20.2. Geografía"),
+        _term_record("la cabeza", "A1", "1.1. Partes del cuerpo"),
+    ]
+    result = cervantes_vocab.exclude_terms(records)
+
+    assert {record.term for record in result} == {"gordo", "la cabeza"}
+
+
+def test_add_supplementary_terms_merges_core_verbs():
+    records = [_term_record("el poder", "B2", "17.2. Política y gobierno")]
+    result = cervantes_vocab.add_supplementary_terms(records)
+    by_term = {record.term: record for record in result}
+
+    assert {"el poder", "poder"} <= set(by_term)
+    assert by_term["poder"].levels == {"A1"}
+    assert cervantes_vocab.ordered_notions(by_term["poder"]) == ["0. Verbos básicos"]
+
+
+def test_supplementary_terms_are_unique_valid_and_not_excluded():
+    terms = [term for term, _, _ in cervantes_vocab.SUPPLEMENTARY_TERMS]
+
+    assert len(terms) == len(set(terms))
+    assert all(
+        level in cervantes_vocab.LEVEL_ORDER for _, level, _ in cervantes_vocab.SUPPLEMENTARY_TERMS
+    )
+    assert set(terms).isdisjoint(cervantes_vocab.EXCLUDED_TERMS)
+
+
+def test_fixed_expressions_are_multiword_lowercase_and_skip_listed():
+    terms = {term for term, _ in cervantes_vocab.FIXED_EXPRESSIONS}
+
+    assert all(" " in term and term == term.casefold() for term in terms)
+    assert terms <= set(cervantes_vocab.FIXED_PHRASE_SKIP)
+
+
+def test_fixed_expressions_stay_whole_after_collocation_split(lexicon):
+    records = cervantes_vocab.add_supplementary_terms([])
+    result = cervantes_vocab.split_collocations(records, lexicon, articles=True)
+    by_term = {record.term: record for record in result}
+
+    for term, level in cervantes_vocab.FIXED_EXPRESSIONS:
+        assert term in by_term
+        assert by_term[term].levels == {level}
+        assert cervantes_vocab.ordered_notions(by_term[term]) == [
+            cervantes_vocab.FIXED_EXPRESSIONS_NOTION
+        ]
+
+
+def test_strip_negated_verbs_drops_no_and_merges_positive():
+    records = [
+        _term_record("no tener carácter", "B2", "2.1. Carácter y personalidad"),
+        _term_record("tener carácter", "B1", "2.1. Carácter y personalidad"),
+        _term_record("no practicante", "B2", "19.1. Religión"),
+    ]
+    result = cervantes_vocab.strip_negated_verbs(records)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"tener carácter", "no practicante"}
+    assert by_term["tener carácter"].levels == {"B1", "B2"}
+
+
+def test_strip_negated_verbs_leaves_idiom_for_drop_list():
+    records = [
+        _term_record("no tener dos dedos de frente", "B2", "2.1. Carácter y personalidad"),
+    ]
+    result = cervantes_vocab.strip_negated_verbs(records)
+
+    assert [record.term for record in result] == ["tener dos dedos de frente"]
+    assert "tener dos dedos de frente" in cervantes_vocab.DROP_TERMS
+
+
+def test_merge_plural_article_variants_combines_genders():
+    records = [
+        _term_record("los pendientes", "B1", "3.3. Objetos personales"),
+        _term_record("las pendientes", "B2", "20.2. Geografía"),
+        _term_record("los columpios", "B2", "8.4. Juegos"),
+    ]
+    result = cervantes_vocab.merge_plural_article_variants(records)
+    by_term = {record.term: record for record in result}
+
+    assert set(by_term) == {"los/las pendientes", "los columpios"}
+    assert by_term["los/las pendientes"].levels == {"B1", "B2"}
+    assert cervantes_vocab.ordered_notions(by_term["los/las pendientes"]) == [
+        "3.3. Objetos personales",
+        "20.2. Geografía",
+    ]
+
+
+def test_split_compounds_folds_programacion_qualifiers(lexicon):
+    items = [
+        cervantes_vocab.RawItem("programación", "B1", "9.5. Televisión y radio", (9, 5)),
+        cervantes_vocab.RawItem(
+            "programación apta para todos los públicos", "B2", "9.5. Televisión y radio", (9, 5)
+        ),
+        cervantes_vocab.RawItem(
+            "programación para todos los públicos", "B2", "9.5. Televisión y radio", (9, 5)
+        ),
+    ]
+    records = cervantes_vocab.merge_items(
+        items,
+        lexicon,
+        articles=True,
+        spain_filter=True,
+        keep_stopwords=False,
+    )
+    result = cervantes_vocab.split_compounds(records, articles=True)
+
+    by_term = {record.term: record for record in result}
+    assert set(by_term) == {"la programación"}
+    assert by_term["la programación"].levels == {"B1", "B2"}
+
+
 def test_write_csv(lexicon):
     records = cervantes_vocab.merge_items(
         [

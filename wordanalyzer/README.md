@@ -43,6 +43,29 @@ proper-name phrases the default collocation split leaves whole
 Exteriores` -> `el ministro`, `los asuntos exteriores`). Phrases listed in
 `NOUN_COMPOUND_SKIP` stay whole.
 
+A final `EXCLUDED_TERMS` blocklist removes proper names, Spain-specific
+institutions and acronyms, technology acronyms, and the remaining malformed
+rows. Matching is case-sensitive after dropping the leading article, so
+`el Gordo` is excluded while the adjective `gordo` stays.
+
+The thematic source omits many high-frequency verbs (`querer`, verb `poder`,
+`venir`, `parecer`, ...). `SUPPLEMENTARY_TERMS` adds them with a curated
+level and the `0. Verbos básicos` notion; extend that table when another
+basic word is missing.
+
+The source also omits multiword discourse markers and adverbials such as
+`por supuesto`, `sin embargo`, and `a veces`. `FIXED_EXPRESSIONS` adds them
+with a curated level and the `0. Expresiones fijas` notion. They are
+listed in `FIXED_PHRASE_SKIP`, so the collocation splitter keeps them whole
+instead of reducing them to fragments.
+
+A leading `no` before a verb phrase is dropped (`no tener carácter` ->
+`tener carácter`) so the positive phrase is split and deduplicated like
+any other collocation. Plural nouns listed under both genders are merged
+(`los pendientes` + `las pendientes` -> `los/las pendientes`). Fixed
+audience qualifiers such as `la programación apta para todos los públicos`
+are folded into their headword (`la programación`).
+
 Gendered adjective variants are merged: when both forms exist as bare
 terms, the feminine one is folded into the masculine (`adoptiva` -> `adoptivo`,
 `blancas` -> `blancos`), combining their levels and notion labels. Feminine-only

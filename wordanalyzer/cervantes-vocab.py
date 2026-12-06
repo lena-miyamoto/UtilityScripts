@@ -34,6 +34,20 @@ frequency.  This script reconstructs those where possible:
 * Noun compounds: ``--split-noun-compounds`` also runs a ``de``-phrase
   splitter that breaks proper-name phrases the default collocation split
   leaves whole (``la comida de Navidad`` -> ``la comida``, ``Navidad``).
+* Exclusions: a curated ``EXCLUDED_TERMS`` blocklist drops proper names,
+  Spain-specific institutions and acronyms, technology acronyms, and
+  remaining malformed rows after all other stages.
+* Missing core vocabulary: the thematic source omits many high-frequency
+  verbs, so ``SUPPLEMENTARY_TERMS`` adds them with a curated level and the
+  ``0. Verbos básicos`` notion.
+* Fixed expressions: the inventory also omits multiword discourse markers
+  and adverbials (``por supuesto``, ``sin embargo``, ``a veces``), so
+  ``FIXED_EXPRESSIONS`` adds them with a curated level and the
+  ``0. Expresiones fijas`` notion.  They stay whole during the collocation
+  split.
+* Negation and article variants: a leading ``no`` before a verb phrase is
+  dropped (``no tener carácter`` -> ``tener carácter``), and plural pairs
+  ``los X``/``las X`` merge into ``los/las X``.
 * Gendered adjectives: a feminine form that also exists in the masculine
   (``adoptiva``/``adoptivo``, ``trabajadora``/``trabajador``) is folded into
   the masculine term.  Feminine-only adjectives stay as they are.  The stage
@@ -456,6 +470,11 @@ COMPOUND_FAMILIES: dict[str, dict[str, tuple[str, ...]]] = {
         "música clásica": ("el concierto", "la música clásica"),
         "rock": ("el concierto", "el rock"),
     },
+    # Fixed audience qualifiers add no vocabulary; fold them into the head.
+    "la programación ": {
+        "apta para todos los públicos": ("la programación",),
+        "para todos los públicos": ("la programación",),
+    },
 }
 
 # Remaining noun phrases that split_noun_compounds leaves intact: proper names,
@@ -489,8 +508,9 @@ NOUN_COMPOUND_SKIP = frozenset(
 
 # Malformed source artifacts: adjective phrases that the source's tilde
 # expansion turned into standalone terms with a wrong article, plus broken
-# fragments.  Stored without the leading article, case-folded.  The real
-# components are emitted by the supported phrases anyway.
+# fragments and non-decomposable idioms.  Stored without the leading article,
+# case-folded.  The real components are emitted by the supported phrases
+# anyway.
 DROP_TERMS = frozenset(
     {
         "bajo en azúcar",
@@ -510,9 +530,223 @@ DROP_TERMS = frozenset(
         "rico en fibra",
         "rico en proteínas",
         "rico en vitaminas",
+        # The negation stage turns "no tener dos dedos de frente" into this
+        # form; splitting it would emit unrelated fragments ("los dedos",
+        # "el frente").
+        "tener dos dedos de frente",
         "válido de. a",
         "w. c",
     }
+)
+
+# Curated terms that stay out of the study list: proper names, religious
+# names and texts, place names, Spain-specific institutions and acronyms,
+# technology acronyms, and malformed rows.  Stored without the leading
+# article, with the original capitalization.  Matching is case-sensitive so
+# that ``el Gordo`` is excluded while the adjective ``gordo`` survives.
+EXCLUDED_TERMS = frozenset(
+    {
+        # Astronomy and the zodiac.
+        "Capricornio",
+        "Leo",
+        "Osa Mayor",
+        "Osa Menor",
+        "Saturno",
+        "Venus",
+        "trópico de Cáncer",
+        "trópico de Capricornio",
+        # Religion.
+        "Alá",
+        "Antiguo Testamento",
+        "Biblia",
+        "Corán",
+        "Dios",
+        "Evangelio",
+        "María",
+        "Navidad",
+        "Nuevo Testamento",
+        "Papa",
+        "Ramadán",
+        "Sabbat",
+        "Sagradas Escrituras",
+        "Torá",
+        "comida de Navidad",
+        # Geography.
+        "América",
+        "Asia",
+        "Bali",
+        "Europa",
+        "Laos",
+        "Madrid",
+        "Mozambique",
+        "Oceanía",
+        "Oriente Medio",
+        "Oriente Próximo",
+        "extremo Oriente",
+        "mar Báltico",
+        "mar Mediterráneo",
+        "mar Rojo",
+        "océano Ártico",
+        "océano Atlántico",
+        "océano Pacífico",
+        "tercer Mundo",
+        "África",
+        # Spain-specific institutions, acronyms, and public life.
+        "Cámara de Comercio",
+        "Cruz Roja",
+        "Documento Nacional de Identidad",
+        "INEM",
+        "Instituto Nacional de Empleo",
+        "Ministerio de Hacienda",
+        "Seguridad Social",
+        "Tribunal Constitucional",
+        "Tribunal Supremo",
+        "UE",
+        "Unión Europea",
+        "cOI",
+        "comité Olímpico Internacional",
+        "con IVA",
+        "cotización a la Seguridad Social",
+        "dNI",
+        "dNI Documento Nacional de Identidad",
+        "director de RR. HH",
+        "eTT",
+        "empresa de Trabajo Temporal",
+        "Gordo",
+        "iBERIA",
+        "jamón York",
+        "jefe de Estado",
+        "juegos olímpicos JJ. OO",
+        "ministro de Asuntos Exteriores",
+        "ministro de Defensa",
+        "ministro de Educación",
+        "ministro de Interior",
+        "oNU",
+        "oficina del INEM",
+        "organización de las Naciones Unidas",
+        "rENFE",
+        "rENFE Red Nacional de Ferrocarriles Españoles",
+        "sin IVA",
+        "voluntario de ONG",
+        # Technology acronyms.
+        "ADSL",
+        "Internet",
+        "cD-ROM",
+        "dVD",
+        "dirección de Internet",
+        "línea ADSL",
+        "pC",
+        "tAC",
+        "tV",
+        # Remaining malformed rows.
+        "Empresariales",
+        "Social",
+        "enchufe Ropa de trabajo",
+        "impresora Ropa de trabajo",
+        "programa informático Ropa de trabajo",
+    }
+)
+
+# Fixed multiword expressions that the thematic inventory omits: discourse
+# markers, adverbials, and conjunctive locutions.  They are lexical units in
+# their own right, so they are kept whole by ``FIXED_PHRASE_SKIP`` and merged
+# with a curated level under their own notion label.
+FIXED_EXPRESSIONS_NOTION = "0. Expresiones fijas"
+FIXED_EXPRESSIONS: tuple[tuple[str, str], ...] = (
+    ("a lo mejor", "B1"),
+    ("a menudo", "A2"),
+    ("a pesar de", "B1"),
+    ("a pesar de que", "B2"),
+    ("a veces", "A1"),
+    ("al menos", "A2"),
+    ("al mismo tiempo", "B1"),
+    ("aun así", "B2"),
+    ("cada vez más", "B1"),
+    ("dado que", "B2"),
+    ("de hecho", "B1"),
+    ("de modo que", "B2"),
+    ("de momento", "B1"),
+    ("de nuevo", "A2"),
+    ("de repente", "A2"),
+    ("de todas formas", "B1"),
+    ("de todos modos", "B1"),
+    ("de vez en cuando", "A2"),
+    ("en absoluto", "B1"),
+    ("en cambio", "B1"),
+    ("en cualquier caso", "B2"),
+    ("en definitiva", "B2"),
+    ("en efecto", "B2"),
+    ("en fin", "B1"),
+    ("en general", "A2"),
+    ("en primer lugar", "B1"),
+    ("en realidad", "A2"),
+    ("en resumen", "B1"),
+    ("en seguida", "A2"),
+    ("en todo caso", "B2"),
+    ("es decir", "A2"),
+    ("más o menos", "A2"),
+    ("ni siquiera", "B1"),
+    ("no obstante", "B2"),
+    ("o sea", "B1"),
+    ("otra vez", "A1"),
+    ("poco a poco", "A2"),
+    ("por ahora", "B1"),
+    ("por cierto", "A2"),
+    ("por consiguiente", "B2"),
+    ("por desgracia", "B2"),
+    ("por ejemplo", "A1"),
+    ("por eso", "A2"),
+    ("por fin", "A2"),
+    ("por lo general", "B1"),
+    ("por lo menos", "A2"),
+    ("por lo tanto", "B1"),
+    ("por lo visto", "B1"),
+    ("por otra parte", "B1"),
+    ("por otro lado", "B1"),
+    ("por si acaso", "B1"),
+    ("por suerte", "A2"),
+    ("por supuesto", "A2"),
+    ("por último", "A2"),
+    ("siempre que", "B2"),
+    ("sin duda", "B1"),
+    ("sin embargo", "B1"),
+    ("sobre todo", "A2"),
+    ("tal vez", "A2"),
+    ("ya que", "B1"),
+)
+
+# Core vocabulary that the thematic "Nociones específicas" inventory omits.
+# The source is organized by topic, not by frequency, so many high-frequency
+# verbs (querer, poder, venir, ...) never appear in any notion.  These entries
+# are merged into the scraped records with a curated level and a distinct
+# notion label.  Extend this table when a basic word is missing.
+SUPPLEMENTARY_TERMS: tuple[tuple[str, str, str], ...] = (
+    ("apetecer", "B1", "0. Verbos básicos"),
+    ("aparecer", "B1", "0. Verbos básicos"),
+    ("bastar", "B1", "0. Verbos básicos"),
+    ("costar", "A2", "0. Verbos básicos"),
+    ("descansar", "A1", "0. Verbos básicos"),
+    ("durar", "A2", "0. Verbos básicos"),
+    ("faltar", "A2", "0. Verbos básicos"),
+    ("intentar", "A2", "0. Verbos básicos"),
+    ("interesar", "A2", "0. Verbos básicos"),
+    ("molestar", "B1", "0. Verbos básicos"),
+    ("necesitar", "A1", "0. Verbos básicos"),
+    ("ocurrir", "B1", "0. Verbos básicos"),
+    ("parecer", "A2", "0. Verbos básicos"),
+    ("permitir", "B1", "0. Verbos básicos"),
+    ("poder", "A1", "0. Verbos básicos"),
+    ("preferir", "A1", "0. Verbos básicos"),
+    ("preocuparse", "B1", "0. Verbos básicos"),
+    ("querer", "A1", "0. Verbos básicos"),
+    ("reír", "A2", "0. Verbos básicos"),
+    ("sobrar", "B1", "0. Verbos básicos"),
+    ("soler", "A2", "0. Verbos básicos"),
+    ("suponer", "B1", "0. Verbos básicos"),
+    ("utilizar", "B1", "0. Verbos básicos"),
+    ("valer", "A2", "0. Verbos básicos"),
+    ("venir", "A1", "0. Verbos básicos"),
+    *tuple((term, level, FIXED_EXPRESSIONS_NOTION) for term, level in FIXED_EXPRESSIONS),
 )
 
 NOUN_PHRASE_PREFIXES = (
@@ -530,7 +764,8 @@ NOUN_PHRASE_PREFIXES = (
 
 # Phrases that are lexical units in their own right: splitting them would
 # either lose the meaning or produce fragments (an adverb, a bare pronoun).
-# Stored without the leading article, case-folded.
+# Stored case-folded and matched both as written and without a leading
+# article.  The curated ``FIXED_EXPRESSIONS`` table is unioned in.
 FIXED_PHRASE_SKIP = frozenset(
     {
         "bien comunicado",
@@ -559,7 +794,7 @@ FIXED_PHRASE_SKIP = frozenset(
         "tratar de usted",
         "tratar mal a alguien",
     }
-)
+) | frozenset(term for term, _ in FIXED_EXPRESSIONS)
 
 ARTICLE_TOKENS = frozenset(
     {"el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del", "el/la", "los/las"}
@@ -1281,6 +1516,50 @@ def merge_items(
     return list(records.values())
 
 
+def add_supplementary_terms(records: list[TermRecord]) -> list[TermRecord]:
+    """Merge curated core vocabulary that the thematic source omits."""
+    by_key = {record.term.casefold(): record for record in records}
+    for term, level, notion in SUPPLEMENTARY_TERMS:
+        item = RawItem(term, level, notion, parse_notion_order(notion))
+        record = by_key.get(term.casefold())
+        if record is None:
+            record = TermRecord(term)
+            by_key[term.casefold()] = record
+        record.add(item)
+    return list(by_key.values())
+
+
+def strip_negated_verbs(records: list[TermRecord]) -> list[TermRecord]:
+    """Drop a leading ``no`` before a verb phrase.
+
+    The negation is grammatical, not part of the lexical item: ``no tener
+    carácter`` becomes ``tener carácter`` and is then split into its
+    components like any other collocation.  A non-verb complement such as
+    ``no practicante`` keeps its ``no``.
+    """
+    by_key = {record.term.casefold(): record for record in records}
+    removed: set[str] = set()
+    for record in records:
+        lowered = record.term.casefold()
+        if not lowered.startswith("no "):
+            continue
+        positive = record.term[3:]
+        if not is_verb_word(positive.split(" ", 1)[0]):
+            continue
+        removed.add(lowered)
+        target = by_key.get(positive.casefold())
+        if target is None:
+            record.term = positive
+            by_key[positive.casefold()] = record
+            continue
+        target.levels.update(record.levels)
+        for notion, rank in record.notions.items():
+            target.notions[notion] = min(target.notions.get(notion, rank), rank)
+    if not removed:
+        return records
+    return [record for record in records if record.term.casefold() not in removed]
+
+
 def split_compounds(
     records: list[TermRecord],
     *,
@@ -1838,7 +2117,9 @@ def _is_split_candidate(term: str, lexicon: Lexicon, skip_stems: set[str]) -> bo
     if any("." in token for token in tokens):
         return False
     bare = bare.casefold()
-    if bare in FIXED_PHRASE_SKIP or bare in skip_stems:
+    # Check the full term too: ``strip_leading_article`` treats the ``al`` in
+    # ``al mismo tiempo`` as an article and would otherwise miss the entry.
+    if term.casefold() in FIXED_PHRASE_SKIP or bare in FIXED_PHRASE_SKIP or bare in skip_stems:
         return False
 
     first = tokens[0].casefold()
@@ -2049,6 +2330,34 @@ def merge_gendered_nouns(
     return [record for record in records if record.term.casefold() not in merged]
 
 
+def merge_plural_article_variants(records: list[TermRecord]) -> list[TermRecord]:
+    """Fold ``los X`` + ``las X`` into ``los/las X``.
+
+    Plural nouns that the source lists under both genders are one entry in
+    the study list, with the levels and notions combined (``los pendientes``
+    + ``las pendientes`` -> ``los/las pendientes``).
+    """
+    by_key = {record.term.casefold(): record for record in records}
+    merged: set[str] = set()
+    for record in records:
+        term = record.term
+        if not term.casefold().startswith("los "):
+            continue
+        bare = term[len("los ") :]
+        feminine_key = f"las {bare}".casefold()
+        counterpart = by_key.get(feminine_key)
+        if counterpart is None:
+            continue
+        record.term = f"los/las {bare}"
+        record.levels.update(counterpart.levels)
+        for notion, rank in counterpart.notions.items():
+            record.notions[notion] = min(record.notions.get(notion, rank), rank)
+        merged.add(feminine_key)
+    if not merged:
+        return records
+    return [record for record in records if record.term.casefold() not in merged]
+
+
 def sort_key(record: TermRecord) -> tuple[str, str]:
     bare = strip_leading_article(record.term).casefold()
     decomposed = unicodedata.normalize("NFKD", bare)
@@ -2063,6 +2372,13 @@ def ordered_notions(record: TermRecord) -> list[str]:
             record.notions.items(),
             key=lambda pair: (pair[1], parse_notion_order(pair[0]), pair[0]),
         )
+    ]
+
+
+def exclude_terms(records: list[TermRecord]) -> list[TermRecord]:
+    """Drop the curated proper names, institutions, and artifacts."""
+    return [
+        record for record in records if strip_leading_article(record.term) not in EXCLUDED_TERMS
     ]
 
 
@@ -2196,6 +2512,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"merged into {len(records)} terms", file=sys.stderr)
 
     before = len(records)
+    records = add_supplementary_terms(records)
+    print(f"added supplementary terms: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
+    records = strip_negated_verbs(records)
+    print(f"stripped negated verbs: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
     records = [
         record
         for record in records
@@ -2224,6 +2548,18 @@ def main(argv: list[str] | None = None) -> int:
     before = len(records)
     records = merge_gendered_nouns(records, lexicon, articles=not args.no_articles)
     print(f"merged gendered nouns: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
+    records = merge_plural_article_variants(records)
+    print(f"merged plural article variants: {before} -> {len(records)} terms", file=sys.stderr)
+
+    before = len(records)
+    records = exclude_terms(records)
+    if len(records) != before:
+        print(
+            f"excluded proper names and artifacts: {before} -> {len(records)} terms",
+            file=sys.stderr,
+        )
 
     try:
         if args.out is None or str(args.out) == "-":
