@@ -172,20 +172,54 @@ if (( MAX_MEMORY_SET )); then
     LIMIT_DETAIL="--max-memory"
   fi
 fi
+
+# systemd rounds MemoryMax down to the kernel page size, so align the request
+# first; the probe below then compares the cgroup value exactly.
+PAGE_SIZE="$(getconf PAGESIZE 2>/dev/null || echo 4096)"
+if ! [[ $PAGE_SIZE =~ ^[0-9]+$ ]] || (( PAGE_SIZE <= 0 )); then
+  PAGE_SIZE=4096
+fi
+MEMORY_LIMIT_BYTES=$(( MEMORY_LIMIT_BYTES / PAGE_SIZE * PAGE_SIZE ))
+if (( MEMORY_LIMIT_BYTES <= 0 )); then
+  printf 'Error: the memory limit is smaller than the %s page size.\n' "$PAGE_SIZE" >&2
+  exit 2
+fi
 MEMORY_LIMIT_LABEL="$(gib "$MEMORY_LIMIT_BYTES")"
 
 # 3. Unique unit name per invocation. date +%s%N avoids a collision with a
 #    stale failed scope from an earlier run that reused this PID.
 UNIT="run-limited-$$-$(date +%s%N)"
 
-# 4. Fail closed: prove that the user manager can enforce the cap before
-#    running the real command. Without a user manager or the cgroup memory
-#    controller the command would run unlimited, which defeats the purpose.
-if ! systemd-run --user --scope --quiet --unit="$UNIT-probe" \
+# 4. Fail closed: prove that the user manager can enforce the cap *and* that
+#    the cap was actually applied before running the real command. systemd-run
+#    can accept MemoryMax but silently ignore it when the memory controller is
+#    not delegated (or on cgroup v1), and a /bin/true probe cannot tell the
+#    difference. The probe runs with the same properties and reads the limits
+#    back from the cgroup it was placed in. A no-op limit stops the run here
+#    instead of letting the command grow unbounded.
+PROBE_OUTPUT=""
+# shellcheck disable=SC2016 # the probe script must expand its own variables
+if ! PROBE_OUTPUT="$(systemd-run --user --scope --quiet --unit="$UNIT-probe" \
   --property=MemoryMax="$MEMORY_LIMIT_BYTES" \
-  --property=MemorySwapMax=0 -- /bin/true; then
+  --property=MemorySwapMax=0 -- /bin/sh -c '
+    path=$(cut -d: -f3 /proc/self/cgroup)
+    printf "%s\t%s\t%s\n" "$path" \
+      "$(cat "/sys/fs/cgroup$path/memory.max" 2>/dev/null)" \
+      "$(cat "/sys/fs/cgroup$path/memory.swap.max" 2>/dev/null)"
+  ')"; then
   systemctl --user reset-failed "$UNIT-probe.scope" >/dev/null 2>&1 || true
   printf 'Error: cannot enforce the %s memory limit: systemd user manager or cgroup memory controller is unavailable.\n' "$MEMORY_LIMIT_LABEL" >&2
+  exit 1
+fi
+PROBE_PATH=""
+PROBE_MAX=""
+PROBE_SWAP=""
+IFS=$'\t' read -r PROBE_PATH PROBE_MAX PROBE_SWAP <<<"$PROBE_OUTPUT" || true
+if [[ $PROBE_PATH != *"$UNIT-probe.scope"* ]] ||
+  [[ $PROBE_MAX != "$MEMORY_LIMIT_BYTES" || $PROBE_SWAP != "0" ]]; then
+  systemctl --user reset-failed "$UNIT-probe.scope" >/dev/null 2>&1 || true
+  printf 'Error: the requested memory limit was not applied: expected memory.max=%s and memory.swap.max=0, got memory.max=%s and memory.swap.max=%s in cgroup %s. Refusing to run without enforcement.\n' \
+    "$MEMORY_LIMIT_BYTES" "${PROBE_MAX:-unknown}" "${PROBE_SWAP:-unknown}" "${PROBE_PATH:-unknown}" >&2
   exit 1
 fi
 
