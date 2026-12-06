@@ -312,8 +312,9 @@ URL_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*)://")
 # under `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/…`.
 PROTECTED_FILE_RE = re.compile(
     r"\.claude/(permissions(\.local)?\.json|settings(\.local)?\.json|"
-    r"(?:plugins/cache/[^/]+/[^/]+/[^/]+/)?hooks/tool-permissions/"
-    r"(main\.py|pyproject\.toml|uv\.lock|permissions\.schema\.json))(?![\w.])",
+    r"(?:plugins/cache/[^/]+/[^/]+/[^/]+/)?hooks/"
+    r"(?:tool-permissions/(?:main\.py|pyproject\.toml|uv\.lock|permissions\.schema\.json)"
+    r"|run-hook\.sh|hooks\.json))(?![\w.])",
     re.ASCII,
 )
 

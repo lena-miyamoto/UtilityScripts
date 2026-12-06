@@ -16,6 +16,8 @@ Policy file: `$CLAUDE_CONFIG_DIR/permissions.json` (schema:
 
 - `main.py` — the hook: rable parsing, AST walker, policy load/match, all decide
   logic.
+- `../hooks.json` — registers the `PreToolUse` command and timeout.
+- `../run-hook.sh` — entry point wrapper: memory cap and failure reporting.
 - `tests/plugins/tool-permissions/hooks/tool-permissions/test_main.py` — pytest
   suite importing `main` (collected by the repo root project).
 - `pyproject.toml` — uv project; dependency `rable>=0.2.2`, dev dependency
@@ -23,6 +25,25 @@ Policy file: `$CLAUDE_CONFIG_DIR/permissions.json` (schema:
 - `uv.lock` — committed lockfile (covered by self-protection, below).
 - `.python-version` — the `3.13` pin; rable publishes cp313 wheels, so the hook
   itself needs 3.13 at runtime.
+
+## Hook entry point and failure handling
+
+`hooks.json` runs `bash hooks/run-hook.sh` (the script has a shebang but no
+executable bit in git, so it is invoked through `bash`). The runner:
+
+- executes the hook in a transient systemd user scope with
+  `MemoryMax=2147483648` and `MemorySwapMax=0` when `systemd-run` is on `PATH`,
+  and directly otherwise;
+- buffers the hook's stdout and passes it through unchanged on exit 0;
+- on a nonzero exit (crash, OOM kill, missing `uv`, or an unavailable user
+  manager), discards any partial output, prints a diagnostic on stderr with the
+  exit status, the scope `Result` when available, and a reproduction command,
+  then emits a valid `ask` decision so the tool call is escalated to the user
+  instead of failing with no hook output.
+
+An exit 0 with empty stdout is passed through unchanged; those are the hook's
+intentional fail-open paths (for example an unreadable global
+`permissions.json`).
 
 ## Source precedence
 
@@ -65,10 +86,14 @@ files:
   the dependency spec/lockfile: an edited dependency could pull in a trojaned
   package (dependency-swap vector)
 - `hooks/tool-permissions/permissions.schema.json` — the policy schema
+- `hooks/run-hook.sh` — the wrapper that invokes the hook; editing it bypasses
+  everything
+- `hooks/hooks.json` — the plugin's hook registration; unhooking it removes
+  every rule
 
-The `hooks/tool-permissions/…` paths above match both the manual deployment
-(`~/.claude/hooks/tool-permissions/…`) and a plugin-installed copy under
-`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/hooks/tool-permissions/…`
+The `hooks/…` paths above match both the manual deployment (`~/.claude/hooks/…`)
+and a plugin-installed copy under
+`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/hooks/…`
 (the guard accepts any marketplace/plugin/version segments). `permissions.json`
 and `settings.json` live directly under `~/.claude/` in both layouts, so they are
 already covered.

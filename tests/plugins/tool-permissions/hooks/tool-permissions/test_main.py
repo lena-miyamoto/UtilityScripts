@@ -1827,11 +1827,15 @@ PROTECTED = [
     f"{HOME}/.claude/hooks/tool-permissions/pyproject.toml",
     f"{HOME}/.claude/hooks/tool-permissions/uv.lock",
     f"{HOME}/.claude/hooks/tool-permissions/permissions.schema.json",
+    f"{HOME}/.claude/hooks/hooks.json",
+    f"{HOME}/.claude/hooks/run-hook.sh",
     # plugin-installed copy under ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/
     f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.1.0/hooks/tool-permissions/main.py",
     f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.1.0/hooks/tool-permissions/pyproject.toml",
     f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.1.0/hooks/tool-permissions/uv.lock",
     f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.1.0/hooks/tool-permissions/permissions.schema.json",
+    f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.11.7/hooks/hooks.json",
+    f"{HOME}/.claude/plugins/cache/lena-miyamoto/tool-permissions/0.11.7/hooks/run-hook.sh",
 ]
 
 
