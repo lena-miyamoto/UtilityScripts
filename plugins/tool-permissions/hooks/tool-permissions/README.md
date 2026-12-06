@@ -350,8 +350,18 @@ Safety properties:
 **Fail-closed.** Unparseable input (`ParseError`/`MatchedPairError`) → **ask**.
 rable raises `MatchedPairError` for an unclosed quote; main.py maps
 `ParseError`/`MatchedPairError` to `UnparseableCommand` and returns ask,
-echoing the raw source so the word is still visible. Otherwise
-the parser is trusted: rable is a full bash parser, and bash refuses to execute
+echoing the raw source so the word is still visible. The same applies to an
+ambiguous verbatim target: rable writes redirect targets and cond-terms
+verbatim in its s-expression, so an embedded `")` (a heredoc body, or a
+quoted redirect filename) would end the target early and the ignored
+remainder could hide a `$(…)` from the unsafe-construct scan. That truncation
+is caught by canonical node-shape validation in `read_list`
+(`_validate_sexp_node`): a `command`'s children must be `word` or `redirect`
+nodes, and `cond`, `cond-term`, `cond-unary`, `cond-binary`, `cond-and`,
+`cond-or`, and `redirect` nodes must carry their canonical arity. A target cut
+short leaves the leftover text as extra children of the enclosing node, which
+fails the shape check → `UnparseableCommand` → **ask**. Otherwise the parser
+is trusted: rable is a full bash parser, and bash refuses to execute
 non-round-tripping input.
 
 **Empty commands.** A bare `;`, a trailing `&&`, and a bare `;;` fail closed to

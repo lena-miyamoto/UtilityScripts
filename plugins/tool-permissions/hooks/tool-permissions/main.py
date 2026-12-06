@@ -373,6 +373,47 @@ class UnparseableCommand(Exception):
 #     so they may contain raw `"`, spaces, and newlines (heredoc bodies).
 
 
+# Canonical child counts for rable's redirect and conditional nodes. A verbatim
+# target truncated by an embedded `")` leaves the leftover text as extra children
+# of the enclosing node, so these shapes reject the truncation without a
+# whole-text lookahead (which rejected every redirect/cond-term that is not the
+# last element of the whole s-expression).
+_NODE_ARITY = {
+    "cond-term": 2,
+    "cond-unary": 3,
+    "cond-binary": 4,
+    "cond-and": 3,
+    "cond-or": 3,
+    "cond": 2,
+    "redirect": 3,
+}
+
+
+def _validate_sexp_node(items: list[Any]) -> None:
+    """Reject non-canonical command/redirect/conditional node shapes.
+
+    rable only emits the canonical shapes above. A verbatim string target is the
+    last child of its own `redirect` / `cond-term` node, so an embedded `")` that
+    cuts it short leaves the leftover text as extra children of the enclosing
+    node. Anything off-shape therefore means a target was truncated (or the AST
+    is malformed), so raise `UnparseableCommand` and fail closed.
+    """
+    head = items[0]
+    if head == "command":
+        for child in items[1:]:
+            if not (
+                isinstance(child, list)
+                and child
+                and isinstance(child[0], Sym)
+                and child[0].name in ("word", "redirect")
+            ):
+                raise UnparseableCommand()
+        return
+    expected = _NODE_ARITY.get(head.name)
+    if expected is not None and len(items) != expected:
+        raise UnparseableCommand()
+
+
 def read_sexp(text: str) -> Any:
     """Parse rable's s-expression text into nested lists / Sym / str / int.
 
@@ -380,9 +421,16 @@ def read_sexp(text: str) -> Any:
       * word strings use backslash escapes (`\"`, `\\`, `\n`, `\t`) — no raw `"`;
       * redirect-target and cond-term strings are written **verbatim** (no
         escaping), so they may contain raw `"`, spaces, and newlines (heredoc
-        bodies). Those strings are always the last child of their node and are
-        immediately followed by `)`, so their closing quote is the `"` directly
-        preceding that `)`.
+        bodies). Those strings are the last child of their own `redirect` /
+        `cond-term` node and are immediately followed by `)`.
+
+    A verbatim target that contains `")` is ambiguous: the reader would stop
+    at that embedded quote and misread the remainder as shell syntax, which
+    could hide a `$(…)` from :func:`unsafe_construct`.  Because the string is
+    the last child of its own node, a truncation leaves the leftover text as
+    extra children of the enclosing command/cond-* node; the canonical node
+    shapes are enforced by :func:`read_list`, so such a truncation raises
+    `UnparseableCommand` and the hook fails closed to `ask`.
     """
     n = len(text)
     pos = 0
@@ -435,19 +483,31 @@ def read_sexp(text: str) -> Any:
     def read_atom(parent_head: str, index: int) -> Any:
         nonlocal pos
         skip_ws()
+        if pos >= n:
+            raise UnparseableCommand()
         c = text[pos]
         if c == "(":
             return read_list()
         if c == '"':
-            verbatim = (parent_head == "redirect" and index == 2) or (
-                parent_head == "cond-term" and index == 1
-            )
-            return read_verbatim() if verbatim else read_escaped()
+            is_redirect = parent_head == "redirect" and index == 2
+            is_cond_term = parent_head == "cond-term" and index == 1
+            if not (is_redirect or is_cond_term):
+                return read_escaped()
+            # Verbatim targets are unescaped, so a raw `")` inside one ends the
+            # string early. The leftover is misread as shell syntax; the node-
+            # shape check in read_list rejects the resulting off-shape AST.
+            return read_verbatim()
         # bare token (symbol, int)
         j = pos
         while j < n and text[j] not in " \t\n\r()":
             j += 1
         tok = text[pos:j]
+        if not tok:
+            # A `)` where an atom was expected means the s-expression is
+            # malformed, or a verbatim string was cut short by an embedded
+            # `")`. Fail closed; returning an empty symbol without advancing
+            # would make the top-level loop append tokens forever.
+            raise UnparseableCommand()
         pos = j
         if tok == "nil":
             return Sym("nil")
@@ -475,6 +535,7 @@ def read_sexp(text: str) -> Any:
                 break
             items.append(read_atom(head, index))
             index += 1
+        _validate_sexp_node(items)
         return items
 
     skip_ws()
@@ -2710,13 +2771,24 @@ def _aggregate(results: list[Decision]) -> Decision:
     return Decision("allow")
 
 
+_COND_TERM_CONTAINERS = (
+    "cond",
+    "cond-unary",
+    "cond-term",
+    "cond-and",
+    "cond-or",
+    "cond-binary",
+    "cond-expr",
+)
+
+
 def _collect_cond_terms(node: list[Any]) -> list[str]:
     head = node[0]
     if head == "cond-term":
         return [node[1]]
     out: list[str] = []
     for child in node[1:]:
-        if isinstance(child, list) and child and child[0] in ("cond", "cond-unary", "cond-term"):
+        if isinstance(child, list) and child and child[0] in _COND_TERM_CONTAINERS:
             out.extend(_collect_cond_terms(child))
     return out
 

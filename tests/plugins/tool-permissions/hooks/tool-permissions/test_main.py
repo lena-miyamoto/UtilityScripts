@@ -113,6 +113,48 @@ def test_bare_flow_keywords_fail_closed():
         assert ev(kw).decision == "ask", kw
 
 
+def test_ambiguous_heredoc_fails_closed():
+    # rable writes heredoc bodies verbatim, so an embedded `")` ends the
+    # target early. The remainder must not be misread as shell syntax that
+    # hides a command substitution from `unsafe_construct`; fail closed.
+    for bad in [
+        'cat <<EOF\nfoo") $(evil)\nEOF',
+        'cat <<EOF\nfoo") ($(evil))\nEOF',
+        'cat <<EOF\nPath("x.csv").open()\nEOF',
+    ]:
+        assert ev(bad).decision == "ask", bad
+
+
+def test_multi_redirect_not_downgraded():
+    # Restricting verbatim targets to the last element of the whole s-expression
+    # rejected every command with two redirects and downgraded its decision to
+    # ask. The structural node-shape guard must accept the canonical shape.
+    s = src(deny={"Read": [f"^{HOME_RE}/\\.ssh/.*$"]})
+    assert ev("cat ~/.ssh/id_rsa > /tmp/x", s).decision == "deny"
+    assert ev("cat ~/.ssh/id_rsa > /tmp/x 2>&1", s).decision == "deny"
+    allow = src(allow={"Bash": ["^echo"]})
+    single = ev("echo hi > /tmp/a", allow)
+    double = ev("echo hi > /tmp/a > /tmp/b", allow)
+    assert single.decision == "allow"
+    assert double.decision == single.decision
+
+
+def test_multi_term_cond_not_downgraded():
+    # A two-term `[[ ]]` is a canonical cond-and tree (nested 3-child nodes);
+    # the whole-text rest check used to reject it and downgrade the deny to ask.
+    s = src(deny={"Read": [f"^{HOME_RE}/\\.ssh/.*$"]})
+    assert ev("[[ -f ~/.ssh/id_rsa && -f /tmp/x ]]", s).decision == "deny"
+
+
+def test_stray_close_paren_fails_closed():
+    # A `)` where an atom is expected used to yield an empty symbol without
+    # advancing, spinning forever and exhausting memory.
+    with pytest.raises(main.UnparseableCommand):
+        main.read_sexp("(command))")
+    with pytest.raises(main.UnparseableCommand):
+        main.read_sexp(")")
+
+
 # ---------------------------------------------------------------------------
 # 3. Empty handling
 # ---------------------------------------------------------------------------
