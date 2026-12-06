@@ -11,14 +11,15 @@ Repo shape: detect it per file, not per repo. A uv project is a `pyproject.toml`
 the file — for example, its `[tool.setuptools.package-dir]` or `py-modules` places the file, its
 `[tool.pytest.ini_options] testpaths` includes it, or a `tests/` directory sits beside it. Bare
 `pyproject.toml` presence does not make a file part of that project. In this repo the root
-`pyproject.toml` covers `.claude/scripts`, installs the `statusline` console script, and collects
-every Python test under `tests/`. The tool-permissions hook subproject keeps its own
+`pyproject.toml` covers `.claude/scripts` and collects every Python test under `tests/`. The
+tool-permissions hook subproject keeps its own
 `pyproject.toml` for runtime packaging (the plugin's hook command runs it); csv-tool is a stdlib-only
 script run directly with `python3`, and its tests also live under the root `tests/` tree. Scripts
-outside those projects are standalone. Run the root test suite for any file that belongs to a uv
-project, and its configured linter read-only when it sets `[tool.ruff]` or another `[tool.*]` lint
-section. The repo-wide root `[tool.ruff]` still applies to standalone scripts: `uv run ruff check
-<file>` is available read-only. A standalone script is untyped and prints to stdout — review it by
+outside those projects with no test under `tests/` are standalone. Run the root test suite for any
+file that belongs to a uv project or whose tests live under `tests/`, and its configured linter
+read-only when it sets `[tool.ruff]` or another `[tool.*]` lint
+section. The repo-wide root `[tool.ruff]` still applies to scripts with no test under `tests/`: `uv run ruff check
+<file>` is available read-only. Such a script is untyped and prints to stdout — review it by
 reading. Do not apply project standards to
 standalone scripts, or the reverse.
 
@@ -27,16 +28,18 @@ standalone scripts, or the reverse.
 Always in this order; earlier evidence outranks later judgment.
 
 1. Read the diff hunk **and** the full current file. Hunk alone hides the contract the change sits in.
-2. If the file lives in a uv project (a `pyproject.toml` that covers it, per Repo shape above), run
+2. If the file lives in a uv project (a `pyproject.toml` that covers it, per Repo shape above) or
+   its tests live under `tests/`, run
    the root suite through the repo wrapper: `.claude/scripts/bwrap-pytest.sh` when `bwrap` is on
    PATH (`command -v bwrap`), else `uv run test` from the repo root. All Python tests live under
    `tests/` and are collected by the root project. A failing test is an **Error**, quoted verbatim.
 3. If the project configures a linter (ruff, `[tool.*]` lint settings), run it read-only. A
-   standalone script has no project tests, but the repo-wide `[tool.ruff]` still applies:
+   script with no test under `tests/` has no project tests, but the repo-wide `[tool.ruff]` still applies:
    `uv run ruff check <file>` read-only. Never invent a lint result, and never report a rule ID no
    configured tool produced.
-4. Only then apply the judgment rules below — they cover what the tools cannot see. Standalone
-   scripts are reviewed by reading; the repo-wide ruff check is their only automated evidence.
+4. Only then apply the judgment rules below — they cover what the tools cannot see. Scripts with
+   no test under `tests/` are reviewed by reading; the repo-wide ruff check is their only automated
+   evidence.
 
 Never pass `--fix`; never run a formatter or any command that rewrites a source file. This skill
 stays text-only.
@@ -110,15 +113,15 @@ Violation is an **Error** unless stated otherwise.
   is a Warning.
 - Introducing `asyncio` or `async def` into a sync script or CLI path is a Warning — flag it, do not
   assume it is an upgrade.
-- `from __future__ import annotations` unnecessary on the project's Python floor and absent
-  repo-wide. Adding it is **Info**.
+- `from __future__ import annotations` unnecessary on the project's Python floor. Adding it is
+  **Info**.
 
 ## Test Rules (pytest)
 
 A file in a project with tests (`tests/` or pytest configuration) follows these rules. A standalone
 script with no test is an Info coverage note, not a finding.
 
-- Tests live next to the module they cover or in `tests/`, named `test_<module>.py` or
+- Tests live under `tests/`, mirroring the source tree, named `test_<module>.py` or
   `test-<module>.py`.
 - One behavior per test; the name states the behavior. `test_1`, `test_works`, and names carrying no
   expectation are a Warning.
