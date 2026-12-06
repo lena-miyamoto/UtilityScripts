@@ -8,7 +8,7 @@
       "^uv lock --check$",
       "^uv run (?:--offline )?ruff (check|format)(\\s|$)",
       "^uv run (?:--offline )?rumdl (check|fmt)(\\s|$)",
-      "^(?:(sh|bash) -n )?\\.claude/scripts/bwrap-(?:pytest|vitest)\\.sh(\\s|$)"
+      "^(?:~/|\\./)?\\.claude/scripts/bwrap-(?:pytest|vitest)\\.sh(\\s|$)"
     ],
     "Skill": ["^write-unit-test$"]
   },
@@ -20,8 +20,8 @@
       "^{project-dir}/(?:.*/)?node_modules(/|$)"
     ],
     "Bash": [
-      "^uv run pytest(\\s|$)",
       "^pytest(\\s|$)",
+      "^uv run pytest(\\s|$)",
       "^python -m pytest(\\s|$)",
       "^python3 -m pytest(\\s|$)",
       "^uv run --project .* pytest(\\s|$)"
