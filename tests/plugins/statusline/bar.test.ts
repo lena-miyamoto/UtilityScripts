@@ -13,7 +13,7 @@ function snapshot(
   overrides: Partial<StatuslineSnapshot> = {},
 ): StatuslineSnapshot {
   return {
-    version: 1,
+    version: 2,
     model: "DeepSeek V4 Flash",
     modelId: "deepseek-flash",
     isThinking: false,
@@ -24,7 +24,6 @@ function snapshot(
     costUsd: 1.23,
     allTimeCostUsd: 4.56,
     budgetUsd: null,
-    deepseekCeilingUsd: null,
     agents: { running: 0, total: 0, costUsd: 0 },
     startedAt: 0,
     turns: 0,
@@ -115,13 +114,6 @@ describe("buildMainRow", () => {
     expect(text).toContain("/ $10 · ");
     // 10 - max(1.23, 4.56) = 5.44 of 10, rounded half up.
     expect(text).toContain("/ $10 · 54%");
-  });
-
-  it("shows the DeepSeek ceiling", () => {
-    const text = segmentsText(
-      buildMainRow(snapshot({ deepseekCeilingUsd: 0.42 }), false),
-    );
-    expect(text).toContain("⇧$0.42");
   });
 });
 

@@ -30,7 +30,7 @@ export type StatuslineAgents = {
  * plugin reload across a version change.
  */
 export type StatuslineSnapshot = {
-  version: 1;
+  version: 2;
   model: string;
   modelId: string;
   agentType?: string;
@@ -45,7 +45,6 @@ export type StatuslineSnapshot = {
   costUsd: number;
   allTimeCostUsd: number;
   budgetUsd: number | null;
-  deepseekCeilingUsd: number | null;
   agents: StatuslineAgents;
   startedAt: number;
   turns: number;

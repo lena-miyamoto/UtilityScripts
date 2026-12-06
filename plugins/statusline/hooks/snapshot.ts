@@ -27,7 +27,7 @@ import type {
 } from "claude-code";
 
 import type { StatuslineSnapshot } from "../types";
-import { agentUsageCost, isDeepSeekModel, modelRates } from "./pricing";
+import { agentUsageCost, isDeepSeekModel } from "./pricing";
 import { joinPath, scanProjects, TranscriptMeter } from "./transcript";
 
 const SLOW_REFRESH_MS = 30_000;
@@ -136,17 +136,10 @@ export function currentSnapshot(): StatuslineSnapshot {
   const costUsd =
     deepseek && meter.isMeterReady ? meter.totalCost : engineCost;
 
-  let deepseekCeilingUsd: number | null = null;
-  if (deepseek && context.window > 0) {
-    const rates = modelRates(model || modelId);
-    deepseekCeilingUsd =
-      (context.window * rates.in + 50_000 * rates.out) / 1e6;
-  }
-
   const cache = usage?.promptCache;
 
   return {
-    version: 1,
+    version: 2,
     model,
     modelId,
     agentType,
@@ -178,7 +171,6 @@ export function currentSnapshot(): StatuslineSnapshot {
     costUsd,
     allTimeCostUsd,
     budgetUsd,
-    deepseekCeilingUsd,
     agents: { ...agents },
     startedAt,
     turns,

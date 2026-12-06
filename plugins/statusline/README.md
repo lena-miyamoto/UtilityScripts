@@ -43,7 +43,7 @@ when the surface leaves room for it (`maxRows >= 2`).
 Row 1:
 
 ```text
-<state> <model> [<agent>] ⚡<effort> 🧠  [<ctx bar>] <used%>  <in>/<size>  ♻️ <cache>  ⑂ <worktree>  ⎇ <branch>  ⏰ <rate>%  💳 $session | $all-time [/ $budget · <left>%] [⇧$ceil]
+<state> <model> [<agent>] ⚡<effort> 🧠  [<ctx bar>] <used%>  <in>/<size>  ♻️ <cache>  ⑂ <worktree>  ⎇ <branch>  ⏰ <rate>%  💳 $session | $all-time [/ $budget · <left>%]
 ```
 
 Row 2:
@@ -72,8 +72,7 @@ Row 2:
 - `💳` — session spend and the larger of session or all-time spend. With
   `CLAUDE_CODE_TOTAL_BUDGET` set to a positive number of US dollars, the bar
   adds `/ $budget · <left>%`, colored by the percentage left (≤10% red, ≤25%
-  orange, ≤50% yellow, else green). DeepSeek adds `⇧$ceil`, the worst case if
-  the session fills its context window.
+  orange, ≤50% yellow, else green).
 - `🤖` — live subagents: running / total and their cost.
 - `⏱` — wall-clock time since the session started.
 - `💾` — prompt-cache state, its remaining TTL or the latest miss cause.

@@ -127,7 +127,7 @@ export const register: Register = (on) => {
     if (
       value === undefined ||
       value === null ||
-      value.version !== 1 ||
+      value.version !== 2 ||
       e.props.maxRows < 1
     ) {
       return next(e);

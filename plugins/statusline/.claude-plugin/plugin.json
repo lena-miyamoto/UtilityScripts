@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "statusline",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Claude Code statusline mod: main bar via the StatusLine render site, plus an AgentRow hook for subagent rows.",
   "types": "./types/index.d.ts",
   "author": {

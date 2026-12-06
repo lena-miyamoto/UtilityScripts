@@ -203,13 +203,6 @@ export function buildMainRow(
     );
   }
 
-  if (snapshot.deepseekCeilingUsd !== null) {
-    segments.push({
-      text: ` ⇧$${snapshot.deepseekCeilingUsd.toFixed(2)}`,
-      optional: true,
-    });
-  }
-
   return segments;
 }
 
