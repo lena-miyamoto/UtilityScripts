@@ -2,11 +2,9 @@
 
 ## Confidential data — hard rule
 
-Never write confidential data to any version-controlled file: credit card numbers, bank/giro account numbers (e.g. `AT44…` IBANs), credentials, API keys, other secrets. Repo is public on GitHub — leaks are dangerous, **MUST NOT HAPPEN UNDER ANY CIRCUMSTANCES**.
-
-Never send such data directly to the AI model. CLI tools or Python scripts processing it must redact, mask, or omit so it never reaches model context — do not print, paste, or pass it through.
-
-Before committing, verify no confidential values were added to tracked files.
+- Never write confidential data to any version-controlled file: credit card numbers, bank/giro account numbers (e.g. `AT44…` IBANs), credentials, API keys, other secrets. Repo is public on GitHub — leaks are dangerous, **MUST NOT HAPPEN UNDER ANY CIRCUMSTANCES**.
+- Never send such data directly to the AI model. CLI tools or Python scripts processing it must redact, mask, or omit so it never reaches model context — do not print, paste, or pass it through.
+- Before committing, verify no confidential values were added to tracked files.
 
 ## Global configs — hard rule
 
@@ -54,7 +52,7 @@ Before committing, verify no confidential values were added to tracked files.
 
 ## Plugins
 
-- **Version bump is mandatory after every change under `plugins/`.** Any plugin edit must bump its version, kept in sync, before the change is complete:
+- **Version bump is mandatory after every change under `plugins/`**, kept in sync before the change is complete:
   - `plugins/<plugin>/.claude-plugin/plugin.json` → `version`
   - `.claude-plugin/marketplace.json` → the matching `plugins[]` entry → `version`
   - the plugin's `pyproject.toml` → `version` (only when the plugin bundles a Python project)
