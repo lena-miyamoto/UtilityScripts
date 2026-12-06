@@ -21,11 +21,9 @@ claude plugin marketplace add lena-miyamoto/UtilityScripts
 claude plugin install statusline@lena-miyamoto
 ```
 
-Requires Python 3.13+ and `uv`. The main bar is a console script of the repo
-root uv project; that virtualenv must be synced once — the installer does it —
-and the wired command then runs with `--no-sync`.
-The marketplace plugin ships the scripts, but the bar runs from the repository
-checkout — a plugin-cache copy is not a standalone uv project.
+Requires Python 3.13+ and `uv`. The main bar is stdlib-only and runs straight
+from the plugin's install directory through `uv run --no-project`, which picks
+a 3.13 interpreter — no virtualenv, no repository checkout, no `uv sync`.
 
 ## Wiring
 
@@ -37,10 +35,12 @@ that one bar into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default
 {
   "statusLine": {
     "type": "command",
-    "command": "uv run --no-sync --project ~/github/lena-miyamoto/UtilityScripts statusline"
+    "command": "uv run --no-project --python 3.13 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/lena-miyamoto/statusline/<version>/statusline/statusline.py\""
   }
 }
 ```
+
+List the installed versions with `ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/lena-miyamoto/statusline"`.
 
 The subagent rows need no wiring: enabling the plugin loads `hooks/register.ts`
 and its `AgentRow` hook takes over the subagent panel automatically. `AgentRow`
@@ -50,8 +50,7 @@ Code's Focus view. If you previously pinned 2.1.322 (setting
 setting and update to >= 2.1.326 — the installer no longer wires
 `subagentStatusLine`, and `AgentRow` does not exist on 2.1.322.
 
-The `install-statusline` skill automates the `statusLine` wire (venv sync +
-settings merge); prefer it over manual editing. Run it from the repository
-checkout: the installer targets the repo root project, so a marketplace-cached
-copy cannot provision the venv. `--no-sync` skips the per-tick sync check, so
-run `uv sync` in the repository once first (the installer does this for you).
+The `install-statusline` skill automates the `statusLine` wire (settings
+merge); prefer it over manual editing. The statusline runs from the deployed
+plugin directory, so no repository checkout is needed. Re-run the skill after a
+plugin update: the wired command points into the versioned install directory.

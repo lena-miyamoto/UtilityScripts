@@ -4,12 +4,13 @@ Deterministic, stdlib-only, idempotent. Run directly:
 
     python3 <this file>
 
-Provisions the ``uv`` virtualenv (``uv sync``), then merges ``statusLine``
-into the global settings file (under ``$CLAUDE_CONFIG_DIR``, defaulting to
-``~/.claude``), preserving every other key. It also removes a
-``subagentStatusLine`` key written by an earlier version of this installer
-(whose command referenced the removed ``subagent-statusline`` console script),
-leaving any other ``subagentStatusLine`` value untouched.
+The statusline itself is stdlib-only, so it runs straight from this directory:
+no virtualenv, no repository checkout, no ``uv sync``. The installer only
+merges ``statusLine`` into the global settings file (under
+``$CLAUDE_CONFIG_DIR``, defaulting to ``~/.claude``), preserving every other
+key. It also removes a ``subagentStatusLine`` key written by an earlier version
+of this installer (whose command referenced the removed ``subagent-statusline``
+console script), leaving any other ``subagentStatusLine`` value untouched.
 
 Subagent rows are customized by the plugin's ``AgentRow`` hooks module
 (``hooks/register.ts``), not by a statusline command; this installer wires only
@@ -20,41 +21,30 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import shlex
+import shutil
 import sys
 from pathlib import Path
 
 HOME = Path(os.path.expanduser("~"))
 SETTINGS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude") / "settings.json"
 
-STATUSLINE_CMD = "uv run --no-sync --project {dir} statusline"
+STATUSLINE_CMD = "uv run --no-project --python 3.13 {script}"
 
 
 def main() -> int:
-    # The statusline is a console script of the repository's root uv project.
-    # For plugins/statusline/statusline/install-statusline.py, parents[3] is the
-    # checkout root; a marketplace copy has no root project beside it.
-    project_dir = Path(__file__).resolve().parents[3]
-    if not (project_dir / "pyproject.toml").is_file():
-        print(
-            f"error: {project_dir} has no pyproject.toml; run this installer "
-            "from the repository checkout, not a marketplace-cached copy",
-            file=sys.stderr,
-        )
+    # The bar is stdlib-only, so run the script beside this installer directly.
+    # No project or venv to provision -- a marketplace-cached copy works as-is.
+    script = Path(__file__).resolve().parent / "statusline.py"
+    if not script.is_file():
+        print(f"error: {script} is missing; reinstall the statusline plugin", file=sys.stderr)
         return 1
 
-    # Provision the venv so the wired --no-sync command works.
-    try:
-        sync = subprocess.run(["uv", "sync", "--project", str(project_dir)], check=False)
-    except FileNotFoundError:
-        print("warning: `uv` not found on PATH; statusline may not run", file=sys.stderr)
-    else:
-        if sync.returncode != 0:
-            print(
-                f"warning: `uv sync` failed (exit {sync.returncode}); the wired "
-                "--no-sync command will not run until the venv is provisioned",
-                file=sys.stderr,
-            )
+    if shutil.which("uv") is None:
+        print(
+            "warning: `uv` not found on PATH; the wired statusline command will not run",
+            file=sys.stderr,
+        )
 
     if SETTINGS.exists():
         try:
@@ -79,14 +69,14 @@ def main() -> int:
 
     settings["statusLine"] = {
         "type": "command",
-        "command": STATUSLINE_CMD.format(dir=project_dir),
+        "command": STATUSLINE_CMD.format(script=shlex.quote(str(script))),
     }
 
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS.with_name(SETTINGS.name + ".tmp")
     tmp.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, SETTINGS)
-    print(f"statusline wired to {project_dir}")
+    print(f"statusline wired to {script}")
     return 0
 
 

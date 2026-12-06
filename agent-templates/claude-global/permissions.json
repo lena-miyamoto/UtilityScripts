@@ -30,7 +30,8 @@
     "Bash": [
       "^node --(check|version)(\\s|$)",
       "^python3? --version(\\s|$)",
-      "^python3? ['\\\"]?~/.claude/plugins/cache/lena-miyamoto/(?!.*\\.\\.).*\\.py['\\\"]?(\\s|$)",
+      "^(?:{global-conf-dir}/scripts/run-limited\\.sh )?python3? ['\\\"]?{global-conf-dir}/plugins/cache/lena-miyamoto/statusline/[0-9\\.]+/statusline/install-statusline\\.py['\\\"]?$",
+      "^(?:{global-conf-dir}/scripts/run-limited\\.sh )?python3? ['\\\"]?{global-conf-dir}/plugins/cache/lena-miyamoto/dev-utils/[0-9\\.]+/skills/csv-tool/scripts/csv-util\\.py['\\\"]?(\\s|$)",
       "^pip3? (list|show|check|freeze)(\\s|$)",
       "^npm (ls|explain|view|info|outdated|audit)(?!.*\\bfix\\b)(\\s|$)",
       "^pnpm (list|why)(\\s|$)",

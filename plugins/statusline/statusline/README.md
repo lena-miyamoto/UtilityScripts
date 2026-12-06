@@ -65,12 +65,14 @@ It replaces the removed `CLAUDE_MONTHLY_BUDGET` (which defaulted to 200); set
   compute cost.
 - `shared.py` — shared helpers, per-model pricing (incl. DeepSeek peak/off-peak),
   cost computation.
-- `install-statusline.py` — stdlib-only installer: provisions the venv and wires
-  `statusLine` into the global `settings.json` (`$CLAUDE_CONFIG_DIR`, default
-  `~/.claude`).
+- `install-statusline.py` — stdlib-only installer: wires `statusLine` into the
+  global `settings.json` (`$CLAUDE_CONFIG_DIR`, default `~/.claude`). It needs
+  no virtualenv or checkout: the wired command runs this directory's
+  `statusline.py` directly through `uv run --no-project --python 3.13`.
 - Tests live in `tests/plugins/statusline/statusline/test-statusline.py` and import
-  the real modules. The statusline is a console script of the repo root uv project
-  (`pyproject.toml`); this directory has no `pyproject.toml` of its own.
+  the real modules. The repo root `pyproject.toml` also exposes a `statusline`
+  console script for development; this directory has no `pyproject.toml` of its
+  own.
 
 Subagent rows are customized by the plugin's `hooks/register.ts` (`AgentRow`
 render hook), which lives beside this directory, not here. They use the same

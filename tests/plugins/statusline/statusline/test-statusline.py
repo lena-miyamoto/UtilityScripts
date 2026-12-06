@@ -8,22 +8,23 @@ import importlib.util
 import json
 import os
 import pathlib
+import shlex
 import time
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 import shared
 import statusline
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
+STATUSLINE_DIR = REPO_ROOT / "plugins" / "statusline" / "statusline"
 
 
 def _load_installer():
     """Import ``install-statusline.py`` (hyphenated filename, not importable by name)."""
     spec = importlib.util.spec_from_file_location(
         "install_statusline",
-        REPO_ROOT / "plugins" / "statusline" / "statusline" / "install-statusline.py",
+        STATUSLINE_DIR / "install-statusline.py",
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -599,6 +600,14 @@ def test_render_missing_model(monkeypatch):
 
 
 def test_main_removes_stale_subagent_statusline(monkeypatch, tmp_path):
+    install_dir = tmp_path / "dir with space"
+    install_dir.mkdir()
+    install_script = install_dir / "install-statusline.py"
+    install_script.write_text("", encoding="utf-8")
+    statusline_script = install_dir / "statusline.py"
+    statusline_script.write_text("", encoding="utf-8")
+    monkeypatch.setattr(install, "__file__", str(install_script))
+
     settings_path = tmp_path / "settings.json"
     settings_path.write_text(
         json.dumps(
@@ -614,35 +623,25 @@ def test_main_removes_stale_subagent_statusline(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(install, "SETTINGS", settings_path)
-    monkeypatch.setattr(
-        install.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0),
-    )
 
     assert install.main() == 0
 
     result = json.loads(settings_path.read_text(encoding="utf-8"))
     assert "subagentStatusLine" not in result
     assert result["env"] == {"STATUSLINE_TEST": "1"}
-    assert result["statusLine"]["command"] == f"uv run --no-sync --project {REPO_ROOT} statusline"
+    script = shlex.quote(str(statusline_script.resolve()))
+    assert result["statusLine"]["command"] == f"uv run --no-project --python 3.13 {script}"
 
 
-def test_main_rejects_non_checkout(monkeypatch, tmp_path):
-    # A marketplace-cached copy has no root pyproject.toml at parents[3]: the
-    # installer must refuse before touching settings. Deleting the `return 1`
-    # guard makes `main` return 0 and write the settings file.
-    fake = tmp_path / "a" / "b" / "c" / "install-statusline.py"
-    fake.parent.mkdir(parents=True)
+def test_main_rejects_missing_statusline_script(monkeypatch, tmp_path):
+    # Without statusline.py beside it the installer must refuse before touching
+    # settings. Deleting the `return 1` guard makes `main` return 0 and write
+    # the settings file.
+    fake = tmp_path / "install-statusline.py"
     fake.write_text("", encoding="utf-8")
     monkeypatch.setattr(install, "__file__", str(fake))
     settings_path = tmp_path / "settings.json"
     monkeypatch.setattr(install, "SETTINGS", settings_path)
-    monkeypatch.setattr(
-        install.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0),
-    )
 
     assert install.main() == 1
     assert not settings_path.exists()
