@@ -52,4 +52,4 @@ claude plugin install statusline@lena-miyamoto
 claude plugin update statusline@lena-miyamoto
 claude plugin enable statusline@lena-miyamoto || true
 
-echo "Run skill /statusline:install-statusline manually"
+claude -p "/statusline:install-statusline"
